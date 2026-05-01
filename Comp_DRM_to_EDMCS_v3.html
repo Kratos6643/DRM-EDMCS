@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DRM x EDMCS Comparator v3</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #3b82f6;
+      --primary-dark: #2563eb;
+      --secondary: #64748b;
+      --secondary-dark: #475569;
+      --success: #10b981;
+      --success-dark: #059669;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --success-bg: #d1fae5;
+      --success-text: #065f46;
+      --warning-bg: #fef3c7;
+      --warning-text: #92400e;
+      --danger-bg: #fee2e2;
+      --danger-text: #991b1b;
+      --info-bg: #dbeafe;
+      --info-text: #1e40af;
+      --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+      --radius: 12px;
+      --font: 'Inter', sans-serif;
+    }
+
+    [data-theme="dark"] {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --success-bg: #064e3b;
+      --success-text: #34d399;
+      --warning-bg: #451a03;
+      --warning-text: #fbbf24;
+      --danger-bg: #450a0a;
+      --danger-text: #f87171;
+      --info-bg: #1e3a8a;
+      --info-text: #60a5fa;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      transition: background-color 0.3s, color 0.3s;
+    }
+    .container { max-width: 1600px; margin: 0 auto; padding: 24px 20px; }
+    
+    .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    h1, h2, h3 { margin-top: 0; }
+    .subtle { color: var(--muted); font-size: 14px; line-height: 1.5; }
+    
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 20px;
+      transition: background-color 0.3s, border-color 0.3s;
+    }
+    
+    label { display: block; font-weight: 600; margin-bottom: 8px; font-size: 14px; color: var(--text); }
+    input[type="file"], input[type="text"], select, textarea {
+      width: 100%; border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-size: 14px; background: var(--bg); color: var(--text);
+      font-family: var(--font); outline: none; transition: border-color 0.2s;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+    
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    
+    button {
+      cursor: pointer; border: none; border-radius: 8px; padding: 10px 16px; font-weight: 600; font-size: 14px;
+      color: #fff; background: var(--primary); transition: background-color 0.2s; font-family: var(--font);
+    }
+    button:hover { background: var(--primary-dark); }
+    button.secondary { background: var(--secondary); }
+    button.secondary:hover { background: var(--secondary-dark); }
+    button.success { background: var(--success); }
+    button.success:hover { background: var(--success-dark); }
+    button.warning { background: var(--warning); color: #fff; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    
+    .status-box { border-radius: 8px; padding: 16px; font-size: 14px; margin-top: 16px; white-space: pre-wrap; line-height: 1.5; }
+    .status-info { background: var(--info-bg); color: var(--info-text); border: 1px solid var(--info-text); }
+    .status-success { background: var(--success-bg); color: var(--success-text); border: 1px solid var(--success-text); }
+    .status-warning { background: var(--warning-bg); color: var(--warning-text); border: 1px solid var(--warning-text); }
+    .status-error { background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-text); }
+    
+    .debug-box { margin-top: 12px; padding: 12px; border-radius: 8px; background: var(--bg); border: 1px dashed var(--border); font-size: 12px; color: var(--muted); white-space: pre-wrap; font-family: monospace; }
+    
+    /* Stepper UI */
+    .stepper { display: inline-flex; align-items: center; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .stepper button { background: transparent; color: var(--text); border-radius: 0; min-width: 40px; }
+    .stepper button:hover { background: var(--border); color: var(--text); }
+    .stepper .val { padding: 0 16px; font-weight: 600; min-width: 40px; text-align: center; }
+    
+    .options-section { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+    .radio-group { display: flex; gap: 20px; flex-wrap: wrap; }
+    .radio-option label { display: inline-flex; align-items: center; gap: 8px; font-weight: normal; cursor: pointer; margin-bottom: 0; }
+    
+    .key-panels { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .key-panel { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    .key-panel-title { font-weight: 600; margin-bottom: 16px; color: var(--primary); border-bottom: 2px solid var(--border); padding-bottom: 8px; }
+    
+    .column-list { border: 1px solid var(--border); border-radius: 8px; max-height: 400px; overflow: auto; background: var(--bg); }
+    .column-item { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 12px; border-bottom: 1px solid var(--border); }
+    .column-item:last-child { border-bottom: none; }
+    .column-item .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .column-item.disabled { opacity: 0.5; }
+    
+    .pill { display: inline-block; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--border); color: var(--text); }
+    .pill.mapping { background: var(--success-bg); color: var(--success-text); }
+    .pill.direct { background: var(--warning-bg); color: var(--warning-text); }
+    .pill.key { background: var(--info-bg); color: var(--info-text); }
+    
+    .summary-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+    .summary-item { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
+    .summary-item .label { font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+    .summary-item .value { font-size: 24px; font-weight: 700; }
+    .percentage-green { background: var(--success-bg); border-color: var(--success-text); color: var(--success-text); }
+    .percentage-yellow { background: var(--warning-bg); border-color: var(--warning-text); color: var(--warning-text); }
+    .percentage-red { background: var(--danger-bg); border-color: var(--danger-text); color: var(--danger-text); }
+    
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 8px; overflow-x: auto; }
+    .tab-btn { background: transparent; color: var(--muted); }
+    .tab-btn.active { background: var(--primary); color: #fff; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    
+    .table-wrap { overflow: auto; max-height: 600px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+    table { border-collapse: collapse; width: 100%; min-width: 1000px; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 10px 12px; text-align: left; vertical-align: top; word-break: break-word; }
+    th { position: sticky; top: 0; background: var(--bg); z-index: 1; font-weight: 600; color: var(--text); }
+    
+    .hidden { display: none !important; }
+    
+    /* Loading Overlay */
+    #loadingOverlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.5); backdrop-filter: blur(4px);
+      display: none; justify-content: center; align-items: center; z-index: 9999; flex-direction: column; color: white;
+    }
+    .spinner { width: 50px; height: 50px; border: 5px solid rgba(255,255,255,0.3); border-top-color: white; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 16px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    
+    /* Theme Toggle */
+    .theme-toggle { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 8px 12px; display: flex; align-items: center; gap: 8px; }
+    .theme-toggle:hover { background: var(--bg); }
+</style>
+</head>
+<body>
+
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <h2 id="loadingText">Processing...</h2>
+</div>
+
+<div class="container">
+  <div class="header-bar">
+    <div>
+      <h1>DRM x EDMCS Comparator v3</h1>
+      <div class="subtle">Advanced local validation tool with dynamic composite keys and mapping support.</div>
+    </div>
+    <button class="theme-toggle" id="themeToggleBtn">🌙 Dark Mode</button>
+  </div>
+
+  <div class="card">
+    <h2>1. Configuration</h2>
+    <div class="row">
+      <div class="options-section">
+        <h3>Dynamic Key Strategy</h3>
+        <label>Number of Key Columns to Match On</label>
+        <div class="stepper">
+          <button type="button" id="decKeyBtn">-</button>
+          <div class="val" id="keyCountVal">1</div>
+          <button type="button" id="incKeyBtn">+</button>
+        </div>
+      </div>
+      <div class="options-section">
+        <h3>Mapping Mode</h3>
+        <div class="radio-group">
+          <div class="radio-option"><label><input type="radio" name="mappingUsage" value="yes" checked /> Use Mapping File (Apply Rules)</label></div>
+          <div class="radio-option"><label><input type="radio" name="mappingUsage" value="no" /> Direct Match (Identical Column Names)</label></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>2. Inputs & Data Loading</h2>
+    <div class="row">
+      <div><label>DRM Export (CSV/TXT)</label><input type="file" id="drmFile" accept=".txt,.csv" /></div>
+      <div><label>EDMCS Export (CSV/TXT)</label><input type="file" id="edmcsFile" accept=".txt,.csv" /></div>
+      <div id="mappingFileGroup"><label>Mapping File (CSV/TXT)</label><input type="file" id="mappingFile" accept=".txt,.csv" /></div>
+    </div>
+    <div style="display: flex; gap: 12px; margin-top: 16px;">
+      <button type="button" id="loadHeadersBtn">Load Headers</button>
+      <button type="button" id="resetBtn" class="secondary">Reset App</button>
+    </div>
+    <div id="statusArea" class="status-box status-info">Ready. Select files and configure keys, then click "Load Headers".</div>
+    <div id="debugArea" class="debug-box hidden"></div>
+  </div>
+
+  <div class="card">
+    <h2>3. Key Selection</h2>
+    <div class="subtle" style="margin-bottom: 16px;">Select the columns that uniquely identify a record.</div>
+    <div class="key-panels">
+      <div class="key-panel">
+        <div class="key-panel-title">DRM Key Columns</div>
+        <div id="drmKeysContainer" style="display: flex; flex-direction: column; gap: 12px;"></div>
+      </div>
+      <div class="key-panel">
+        <div class="key-panel-title">EDMCS Key Columns</div>
+        <div id="edmcsKeysContainer" style="display: flex; flex-direction: column; gap: 12px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4. Comparison Fields</h2>
+    <div class="subtle" style="margin-bottom: 12px;">Select fields to compare. Key fields are automatically excluded.</div>
+    <div style="display: flex; gap: 12px; margin-bottom: 12px; align-items: center;">
+      <input type="text" id="compareSearch" placeholder="Search fields..." style="max-width: 300px;" />
+      <button type="button" id="selectAllBtn" class="secondary">Select All</button>
+      <button type="button" id="clearAllBtn" class="secondary">Clear</button>
+      <button type="button" id="resetRecBtn" class="secondary">Reset Recommended</button>
+    </div>
+    <div class="column-list" id="compareList"><div style="padding: 16px; color: var(--muted); text-align: center;">Load headers to view available fields.</div></div>
+    
+    <div style="margin-top: 20px; border-top: 1px solid var(--border); padding-top: 20px; display: flex; gap: 12px;">
+      <button type="button" id="validateBtn" class="secondary">Validate Setup</button>
+      <button type="button" id="compareBtn" class="success">Run Comparison</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>5. Executive Summary</h2>
+    <div id="summaryBox" class="summary-grid"></div>
+  </div>
+
+  <div class="card">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+      <h2>6. Results</h2>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <button type="button" id="dlExcelBtn" class="warning">Excel (.xlsx)</button>
+        <button type="button" id="dlMainBtn" class="warning">Main CSV</button>
+        <button type="button" id="dlDetailBtn" class="warning">Diffs CSV</button>
+        <button type="button" id="dlMissBtn" class="warning">Missing CSV</button>
+        <button type="button" id="dlLogBtn" class="warning">Log</button>
+        <button type="button" id="genActionBtn" class="success">Action Script</button>
+      </div>
+    </div>
+    
+    <div class="row" style="background: var(--bg); padding: 12px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 16px;">
+      <div>
+        <label>Main Status Filter</label>
+        <select id="mainFilter">
+          <option value="ALL">All</option>
+          <option value="MATCH">MATCH</option>
+          <option value="VALUE_DIFFERENT">VALUE_DIFFERENT</option>
+          <option value="MISSING_IN_EDMCS">MISSING_IN_EDMCS</option>
+          <option value="MATCH_WITH_CONFIGURATION_WARNINGS">MATCH_WITH_CONFIG_WARN</option>
+          <option value="VALUE_DIFFERENT_WITH_CONFIGURATION_WARNINGS">VALUE_DIFF_WITH_CONFIG_WARN</option>
+        </select>
+      </div>
+      <div>
+        <label>Detail Type Filter</label>
+        <select id="detailFilter">
+          <option value="ALL">All</option>
+          <option value="VALUE_MISMATCH">VALUE_MISMATCH</option>
+          <option value="MISSING_RECORD_IN_EDMCS">MISSING_RECORD_IN_EDMCS</option>
+          <option value="EXTRA_RECORD_IN_EDMCS">EXTRA_RECORD_IN_EDMCS</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-main">Main Results</button>
+      <button class="tab-btn" data-tab="tab-detail">Detailed Diffs</button>
+      <button class="tab-btn" data-tab="tab-missing">Missing / Extra</button>
+      <button class="tab-btn" data-tab="tab-config">Config Issues</button>
+      <button class="tab-btn" data-tab="tab-log">Log</button>
+    </div>
+
+    <div id="tab-main" class="tab-content active"><div class="table-wrap" id="mainTable"></div></div>
+    <div id="tab-detail" class="tab-content"><div class="table-wrap" id="detailTable"></div></div>
+    <div id="tab-missing" class="tab-content"><div class="table-wrap" id="missingTable"></div></div>
+    <div id="tab-config" class="tab-content"><div class="table-wrap" id="configTable"></div></div>
+    <div id="tab-log" class="tab-content"><textarea id="logOutput" readonly style="height: 400px; font-family: monospace;"></textarea></div>
+  </div>
+</div>
+
+<!-- Action Script Modal -->
+<div id="actionModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:1000; align-items:center; justify-content:center; backdrop-filter: blur(4px);">
+  <div style="background:var(--card); border: 1px solid var(--border); border-radius:12px; padding:24px; max-width:500px; width:90%; box-shadow:var(--shadow);">
+    <h2 style="margin-top:0; margin-bottom:20px;">Generate Action Script</h2>
+    <div style="margin-bottom:16px;">
+      <label>ViewPoint Name (Sheet Name)</label>
+      <input type="text" id="viewpointName" placeholder="e.g. Entity_Viewpoint" maxlength="31" />
+    </div>
+    <div style="margin-bottom:24px;">
+      <label>Calculated Properties File (Optional CSV)</label>
+      <input type="file" id="calcPropsFile" accept=".csv,.txt" />
+      <div class="subtle" style="margin-top:4px;">CSV with headers: Property, IsCalculated. Skip generation for calculated fields.</div>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:12px;">
+      <button type="button" id="cancelActionBtn" class="secondary">Cancel</button>
+      <button type="button" id="confirmActionBtn" class="success">Generate</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+  // App State
+  const state = {
+    config: { keyCount: 1, mappingUsage: 'yes' },
+    files: { drm: null, edmcs: null, mapping: null },
+    parsed: { drm: null, edmcs: null, mapping: null },
+    compareFields: { available: [], selectedIds: new Set(), recommendedIds: new Set(), search: '' },
+    results: {
+      summary: {}, main: [], detail: [], missingExtra: [], configIssues: [], logText: '',
+      filters: { mainStatus: 'ALL', detailType: 'ALL' }
+    }
+  };
+
+  const COMPOSITE_SEP = "\u001F";
+  const $ = id => document.getElementById(id);
+
+  // Theme Management
+  function initTheme() {
+    const saved = localStorage.getItem('drm-theme');
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (saved === 'dark' || (!saved && prefersDark)) {
+      document.documentElement.setAttribute('data-theme', 'dark');
+      $('themeToggleBtn').textContent = '☀️ Light Mode';
+    }
+    
+    $('themeToggleBtn').addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (isDark) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('drm-theme', 'light');
+        $('themeToggleBtn').textContent = '🌙 Dark Mode';
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('drm-theme', 'dark');
+        $('themeToggleBtn').textContent = '☀️ Light Mode';
+      }
+    });
+  }
+
+  // Utilities
+  function showLoading(text) { $('loadingText').textContent = text; $('loadingOverlay').style.display = 'flex'; }
+  function hideLoading() { $('loadingOverlay').style.display = 'none'; }
+  
+  function setStatus(msg, type = 'info') {
+    const el = $('statusArea');
+    el.textContent = msg;
+    el.className = 'status-box status-' + type;
+  }
+  
+  function escapeHtml(val) {
+    if (val == null) return '';
+    return String(val).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function downloadText(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  }
+
+  // Fix: Proper CSV quoting and line endings
+  function toCSV(rows) {
+    if (!rows || !rows.length) return "";
+    const headers = Object.keys(rows[0]);
+    function esc(val) {
+      const str = val == null ? "" : String(val);
+      return '"' + str.replace(/"/g, '""') + '"';
+    }
+    const lines = [];
+    lines.push(headers.map(esc).join(','));
+    rows.forEach(r => lines.push(headers.map(h => esc(r[h])).join(',')));
+    return lines.join('\r\n'); // Fixed bug: literal "\r\n" was being written
+  }
+
+  // CSV Parser with better delimiter detection
+  function detectDelimiter(text) {
+    const lines = text.split(/\r?\n/).filter(l => l.trim() !== "").slice(0, 5); // Sample up to 5 lines
+    const candidates = [',', '\t', ';', '|'];
+    let best = ',', bestCount = -1;
+    
+    candidates.forEach(delim => {
+      let totalCount = 0;
+      lines.forEach(line => {
+        let count = 0, inQuotes = false;
+        for (let i=0; i<line.length; i++) {
+          if (line[i] === '"') inQuotes = !inQuotes;
+          else if (line[i] === delim && !inQuotes) count++;
+        }
+        totalCount += count;
+      });
+      if (totalCount > bestCount) { bestCount = totalCount; best = delim; }
+    });
+    return best;
+  }
+
+  function parseCSV(text) {
+    if (!text) return { headers: [], rows: [] };
+    const delimiter = detectDelimiter(text);
+    const rows = [];
+    let row = [], current = "", inQuotes = false;
+    
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i], next = text[i+1];
+      if (char === '"') {
+        if (inQuotes && next === '"') { current += '"'; i++; }
+        else { inQuotes = !inQuotes; }
+      } else if (char === delimiter && !inQuotes) {
+        row.push(current); current = "";
+      } else if ((char === '\n' || char === '\r') && !inQuotes) {
+        if (char === '\r' && next === '\n') i++;
+        row.push(current); current = "";
+        if (row.length > 1 || row[0] !== "") rows.push(row);
+        row = [];
+      } else {
+        current += char;
+      }
+    }
+    row.push(current);
+    if (row.length > 1 || row[0] !== "") rows.push(row);
+    if (!rows.length) throw new Error("Empty file");
+    
+    // Fix: Filter out empty headers
+    const rawHeaders = rows[0].map(h => String(h || '').replace(/^\uFEFF/, '').trim());
+    const validColIndices = [];
+    const headers = [];
+    rawHeaders.forEach((h, idx) => {
+      if (h !== "") { headers.push(h); validColIndices.push(idx); }
+    });
+
+    const dataRows = rows.slice(1);
+    const objects = dataRows.map(cols => {
+      const obj = {};
+      validColIndices.forEach((colIdx, i) => {
+        obj[headers[i]] = cols[colIdx] !== undefined ? cols[colIdx] : "";
+      });
+      return obj;
+    });
+    
+    return { headers, rows: objects, delimiter };
+  }
+
+  // Normalization
+  function splitRuleTokens(val) {
+    return (val || '').toString().trim().toUpperCase().split(/[|,;+]/).map(t => t.trim()).filter(Boolean);
+  }
+
+  function normalizeValue(val, rule) {
+    let res = val == null ? "" : String(val);
+    const tokens = splitRuleTokens(rule);
+    if (!tokens.length) return res;
+    
+    tokens.forEach(t => {
+      if (t === 'TRIM') res = res.trim();
+      else if (t === 'UPPER') res = res.toUpperCase();
+      else if (t === 'LOWER') res = res.toLowerCase();
+      else if (t === 'TRIM_UPPER') res = res.trim().toUpperCase();
+      else if (t === 'TRIM_LOWER') res = res.trim().toLowerCase();
+      else if (t === 'BOOLEAN_UPPER' || t === 'BOOLEAN_STANDARD') {
+        const l = res.trim().toLowerCase();
+        if (['true','yes','y','1'].includes(l)) res = 'TRUE';
+        else if (['false','no','n','0'].includes(l)) res = 'FALSE';
+      }
+      else if (t === 'NULL_EQ_EMPTY') {
+        const tr = res.trim().toLowerCase();
+        if (tr === '' || tr === 'null' || tr === 'n/a') res = '';
+      }
+      else if (t === 'NUMBER') {
+        const cand = res.trim().replace(/,/g, '');
+        if (cand !== '' && !isNaN(Number(cand))) res = String(Number(cand));
+      }
+    });
+    return res;
+  }
+
+  // Key Building UI & Logic
+  function updateKeySelectsUI() {
+    const dCont = $('drmKeysContainer'), eCont = $('edmcsKeysContainer');
+    dCont.innerHTML = ''; eCont.innerHTML = '';
+    
+    for (let i = 0; i < state.config.keyCount; i++) {
+      const idD = `drmKey_${i}`, idE = `edmcsKey_${i}`;
+      dCont.innerHTML += `<div><label>Key ${i+1}</label><select id="${idD}"><option value="">-- Select --</option></select></div>`;
+      eCont.innerHTML += `<div><label>Key ${i+1}</label><select id="${idE}"><option value="">-- Select --</option></select></div>`;
+    }
+    
+    // Repopulate if headers exist
+    if (state.parsed.drm) {
+      for (let i = 0; i < state.config.keyCount; i++) populateSelect(`drmKey_${i}`, state.parsed.drm.headers);
+    }
+    if (state.parsed.edmcs) {
+      for (let i = 0; i < state.config.keyCount; i++) populateSelect(`edmcsKey_${i}`, state.parsed.edmcs.headers);
+    }
+  }
+
+  function populateSelect(id, items) {
+    const sel = $(id); if (!sel) return;
+    const oldVal = sel.value;
+    sel.innerHTML = '<option value="">-- Select --</option>';
+    items.forEach(i => { sel.innerHTML += `<option value="${escapeHtml(i)}">${escapeHtml(i)}</option>`; });
+    if (items.includes(oldVal)) sel.value = oldVal;
+  }
+
+  function getSelectedKeys() {
+    const drmKeys = [], edmcsKeys = [];
+    for (let i = 0; i < state.config.keyCount; i++) {
+      drmKeys.push($(`drmKey_${i}`)?.value || '');
+      edmcsKeys.push($(`edmcsKey_${i}`)?.value || '');
+    }
+    return [drmKeys, edmcsKeys];
+  }
+
+  function buildCompositeKeyValue(row, keys) {
+    return keys.map(k => String(row[k] || '').normalize('NFKC').replace(/\s+/g, ' ').trim()).join(COMPOSITE_SEP);
+  }
+
+  // Validation
+  function validateSelectedKeys() {
+    const [dk, ek] = getSelectedKeys();
+    const errs = [];
+    dk.forEach((k, i) => { if (!k) errs.push(`Select DRM Key ${i+1}`); });
+    ek.forEach((k, i) => { if (!k) errs.push(`Select EDMCS Key ${i+1}`); });
+    if (new Set(dk.filter(Boolean)).size !== dk.filter(Boolean).length) errs.push("DRM keys cannot repeat.");
+    if (new Set(ek.filter(Boolean)).size !== ek.filter(Boolean).length) errs.push("EDMCS keys cannot repeat.");
+    if (errs.length) throw new Error(errs.join('\n'));
+    return [dk, ek];
+  }
+
+  function checkDuplicates(rows, keys, name) {
+    const seen = new Map();
+    const dups = [];
+    for (let i = 0; i < rows.length; i++) {
+      const val = buildCompositeKeyValue(rows[i], keys);
+      if (seen.has(val)) {
+        dups.push(`"${val}" (Lines ${seen.get(val)+2} & ${i+2})`);
+        if (dups.length >= 5) break;
+      } else {
+        seen.set(val, i);
+      }
+    }
+    if (dups.length) {
+      let msg = `Duplicate keys found in ${name} file after normalization:\n` + dups.join('\n');
+      throw new Error(msg);
+    }
+  }
+
+  // Mapping Logic
+  function processMappings(rows, drmHeaders, edmcsHeaders) {
+    const pRows = rows;
+    const dh = pRows[0] && Object.keys(pRows[0]).find(k => k.toLowerCase() === 'drm properties');
+    const eh = pRows[0] && Object.keys(pRows[0]).find(k => k.toLowerCase() === 'edmcs properties');
+    const rh = pRows[0] && Object.keys(pRows[0]).find(k => k.toLowerCase() === 'rule');
+    if (!dh || !eh) throw new Error("Mapping file must have 'DRM Properties' and 'EDMCS Properties' headers.");
+
+    const unmapped = [], invalids = [], duplicates = [], validPairs = [];
+    const seenPairs = new Set(), d2e = new Map(), e2d = new Map();
+
+    pRows.forEach((r, idx) => {
+      const dp = String(r[dh] || '').trim(), ep = String(r[eh] || '').trim(), rule = String(r[rh] || '').trim();
+      const ln = idx + 2;
+      if (!dp && !ep) return;
+      if (dp && !ep) { unmapped.push({ ln, dp, ep, rule, msg: `DRM field unmapped: ${dp}`}); return; }
+      
+      let valid = true;
+      if (dp && !drmHeaders.includes(dp)) { invalids.push({ ln, dp, ep, rule, msg: `DRM field missing in file: ${dp}`}); valid = false; }
+      if (ep && !edmcsHeaders.includes(ep)) { invalids.push({ ln, dp, ep, rule, msg: `EDMCS field missing in file: ${ep}`}); valid = false; }
+      if (!valid) return;
+
+      const pKey = dp + '=>' + ep;
+      if (seenPairs.has(pKey)) { duplicates.push({ ln, dp, ep, rule, msg: `Duplicate pair: ${dp}->${ep}`}); return; }
+      seenPairs.add(pKey);
+
+      if (d2e.has(dp) && d2e.get(dp) !== ep) { duplicates.push({ ln, dp, ep, rule, msg: `DRM field mapped to multiple EDMCS: ${dp}`}); return; }
+      if (e2d.has(ep) && e2d.get(ep) !== dp) { duplicates.push({ ln, dp, ep, rule, msg: `EDMCS field mapped from multiple DRM: ${ep}`}); return; }
+
+      d2e.set(dp, ep); e2d.set(ep, dp);
+      validPairs.push({ id: `MAP::${dp}::${ep}`, dp, ep, rule, label: `${dp} → ${ep}`, mode: 'mapping' });
+    });
+
+    return { validPairs, issues: [...unmapped, ...invalids, ...duplicates] };
+  }
+
+  function buildAvailableCompareFields() {
+    state.compareFields.available = [];
+    state.compareFields.selectedIds.clear();
+    state.compareFields.recommendedIds.clear();
+
+    if (!state.parsed.drm || !state.parsed.edmcs) return renderCompareFields();
+    
+    const [dk, ek] = getSelectedKeys();
+    const dkSet = new Set(dk.filter(Boolean)), ekSet = new Set(ek.filter(Boolean));
+    const isKey = (d, e) => dkSet.has(d) || ekSet.has(e);
+
+    const skipWords = ['created','creation','timestamp','audit','load date','modified by','sysdate'];
+    const isRec = (d, e, label) => {
+      if (isKey(d,e)) return false;
+      const str = `${label} ${d} ${e}`.toLowerCase();
+      return !skipWords.some(w => str.includes(w));
+    };
+
+    const avail = [];
+    if (state.config.mappingUsage === 'yes' && state.parsed.mapping) {
+      const mapRes = processMappings(state.parsed.mapping.rows, state.parsed.drm.headers, state.parsed.edmcs.headers);
+      mapRes.validPairs.forEach(p => {
+        p.isKey = isKey(p.dp, p.ep);
+        avail.push(p);
+      });
+    } else {
+      const ehSet = new Set(state.parsed.edmcs.headers);
+      state.parsed.drm.headers.forEach(h => {
+        if (ehSet.has(h)) avail.push({ id: `DIRECT::${h}`, mode: 'direct', dp: h, ep: h, label: h, rule: '', isKey: isKey(h,h) });
+      });
+    }
+
+    state.compareFields.available = avail;
+    avail.forEach(p => {
+      if (isRec(p.dp, p.ep, p.label)) {
+        state.compareFields.selectedIds.add(p.id);
+        state.compareFields.recommendedIds.add(p.id);
+      }
+    });
+    renderCompareFields();
+  }
+
+  function renderCompareFields() {
+    const c = $('compareList'), sq = state.compareFields.search.toLowerCase();
+    if (!state.compareFields.available.length) { c.innerHTML = '<div style="padding:16px;">No fields available.</div>'; return; }
+    
+    let html = '';
+    state.compareFields.available.forEach(p => {
+      if (sq && !`${p.label} ${p.dp} ${p.ep} ${p.rule}`.toLowerCase().includes(sq)) return;
+      const checked = state.compareFields.selectedIds.has(p.id) ? 'checked' : '';
+      const dis = p.isKey ? 'disabled' : '';
+      html += `
+        <div class="column-item ${p.isKey ? 'disabled' : ''}">
+          <input type="checkbox" data-id="${p.id}" class="cmp-cb" ${checked} ${dis} />
+          <div>
+            <strong>${escapeHtml(p.label)}</strong>
+            <div class="meta">DRM: ${escapeHtml(p.dp)} | EDMCS: ${escapeHtml(p.ep)}</div>
+          </div>
+          <div>
+            <span class="pill ${p.mode}">${p.mode === 'mapping' ? 'Mapped' : 'Direct'}</span>
+            ${p.isKey ? '<span class="pill key">Key</span>' : ''}
+            ${p.rule ? `<span class="pill">Rule: ${escapeHtml(p.rule)}</span>` : ''}
+          </div>
+        </div>
+      `;
+    });
+    c.innerHTML = html || '<div style="padding:16px;">No matches.</div>';
+    
+    document.querySelectorAll('.cmp-cb').forEach(cb => {
+      cb.addEventListener('change', e => {
+        if (e.target.checked) state.compareFields.selectedIds.add(e.target.dataset.id);
+        else state.compareFields.selectedIds.delete(e.target.dataset.id);
+      });
+    });
+  }
+
+  // Core Execution
+  async function runComparison() {
+    showLoading("Running comparison...");
+    await new Promise(r => setTimeout(r, 50)); // let UI update
+
+    try {
+      if (!state.parsed.drm || !state.parsed.edmcs) throw new Error("Data not loaded.");
+      const [dk, ek] = validateSelectedKeys();
+      checkDuplicates(state.parsed.drm.rows, dk, "DRM");
+      checkDuplicates(state.parsed.edmcs.rows, ek, "EDMCS");
+
+      const pairs = state.compareFields.available.filter(p => state.compareFields.selectedIds.has(p.id));
+      if (!pairs.length) throw new Error("Select at least one comparison field.");
+
+      const dMap = new Map(), eMap = new Map();
+      state.parsed.drm.rows.forEach(r => dMap.set(buildCompositeKeyValue(r, dk), r));
+      state.parsed.edmcs.rows.forEach(r => eMap.set(buildCompositeKeyValue(r, ek), r));
+
+      const main = [], detail = [], missingExtra = [], cIssues = [];
+      let mCount = 0, mValDiff = 0, miss = 0, extra = 0, vMiss = 0;
+
+      if (state.config.mappingUsage === 'yes') {
+        const mRes = processMappings(state.parsed.mapping.rows, state.parsed.drm.headers, state.parsed.edmcs.headers);
+        mRes.issues.forEach(i => cIssues.push({ Line: i.ln, Type: 'MAPPING_ISSUE', Message: i.msg }));
+      }
+      const hasWarn = cIssues.length > 0;
+
+      const buildKeyObj = (row, keys, srcKeys) => {
+        const obj = {};
+        for(let i=0; i<state.config.keyCount; i++) obj[`Key ${i+1}`] = row[srcKeys[i]] || '';
+        return obj;
+      };
+
+      state.parsed.drm.rows.forEach(dRow => {
+        const kStr = buildCompositeKeyValue(dRow, dk);
+        const eRow = eMap.get(kStr);
+        const keyCols = buildKeyObj(dRow, dk, dk);
+
+        if (!eRow) {
+          miss++;
+          detail.push({ ...keyCols, Field: '', DRM_Val: '', EDMCS_Val: '', Type: 'MISSING_IN_EDMCS' });
+          missingExtra.push({ ...keyCols, Source: 'DRM', Status: 'MISSING_IN_EDMCS' });
+          main.push({ ...keyCols, Status: 'MISSING_IN_EDMCS', DiffCount: 0, Diffs: '', HasWarnings: hasWarn?'YES':'NO' });
+          return;
+        }
+
+        mCount++;
+        const diffs = [];
+        pairs.forEach(p => {
+          const dV = dRow[p.dp] || '', eV = eRow[p.ep] || '';
+          const nD = normalizeValue(dV, p.rule), nE = normalizeValue(eV, p.rule);
+          if (nD !== nE) {
+            diffs.push(p.label);
+            vMiss++;
+            detail.push({ ...keyCols, Field: p.label, DRM_Val: dV, EDMCS_Val: eV, Type: 'VALUE_MISMATCH', Rule: p.rule });
+          }
+        });
+
+        if (diffs.length) {
+          mValDiff++;
+          main.push({ ...keyCols, Status: hasWarn?'VALUE_DIFFERENT_WITH_CONFIG_WARN':'VALUE_DIFFERENT', DiffCount: diffs.length, Diffs: diffs.join(' | '), HasWarnings: hasWarn?'YES':'NO' });
+        } else {
+          main.push({ ...keyCols, Status: hasWarn?'MATCH_WITH_CONFIG_WARN':'MATCH', DiffCount: 0, Diffs: '', HasWarnings: hasWarn?'YES':'NO' });
+        }
+      });
+
+      state.parsed.edmcs.rows.forEach(eRow => {
+        const kStr = buildCompositeKeyValue(eRow, ek);
+        if (!dMap.has(kStr)) {
+          extra++;
+          const keyCols = buildKeyObj(eRow, ek, ek);
+          detail.push({ ...keyCols, Field: '', DRM_Val: '', EDMCS_Val: '', Type: 'EXTRA_IN_EDMCS' });
+          missingExtra.push({ ...keyCols, Source: 'EDMCS', Status: 'EXTRA_IN_EDMCS' });
+        }
+      });
+
+      const totalD = state.parsed.drm.rows.length;
+      state.results = {
+        summary: {
+          DRM_Records: totalD, EDMCS_Records: state.parsed.edmcs.rows.length,
+          Matched: mCount, Matched_Diffs: mValDiff, Missing: miss, Extra: extra,
+          Total_Mismatches: vMiss, Config_Issues: cIssues.length, Compare_Fields: pairs.length,
+          Divergence_Pct: totalD ? ((miss + mValDiff) / totalD * 100).toFixed(2) : 0
+        },
+        main, detail, missingExtra, configIssues: cIssues, logText: 'Completed successfully.',
+        filters: { mainStatus: 'ALL', detailType: 'ALL' }
+      };
+
+      updateResultViews();
+      setStatus(`Success! Processed ${totalD} records. Divergence: ${state.results.summary.Divergence_Pct}%`, 'success');
+
+    } catch(err) {
+      console.error(err);
+      setStatus("Error: " + err.message, "error");
+    } finally {
+      hideLoading();
+    }
+  }
+
+  function updateResultViews() {
+    const s = state.results.summary;
+    $('summaryBox').innerHTML = `
+      <div class="summary-item"><div class="label">DRM Records</div><div class="value">${s.DRM_Records}</div></div>
+      <div class="summary-item"><div class="label">EDMCS Records</div><div class="value">${s.EDMCS_Records}</div></div>
+      <div class="summary-item"><div class="label">Matched (Exact)</div><div class="value">${s.Matched - s.Matched_Diffs}</div></div>
+      <div class="summary-item"><div class="label">Matched (Diffs)</div><div class="value">${s.Matched_Diffs}</div></div>
+      <div class="summary-item"><div class="label">Missing / Extra</div><div class="value">${s.Missing} / ${s.Extra}</div></div>
+      <div class="summary-item ${s.Divergence_Pct>5?'percentage-red':s.Divergence_Pct>0?'percentage-yellow':'percentage-green'}"><div class="label">Divergence %</div><div class="value">${s.Divergence_Pct}%</div></div>
+    `;
+
+    const mFilt = $('mainFilter').value, dFilt = $('detailFilter').value;
+    const mRows = mFilt === 'ALL' ? state.results.main : state.results.main.filter(r => r.Status === mFilt || (mFilt==='MATCH_WITH_CONFIGURATION_WARNINGS' && r.Status==='MATCH_WITH_CONFIG_WARN') || (mFilt==='VALUE_DIFFERENT_WITH_CONFIGURATION_WARNINGS' && r.Status==='VALUE_DIFFERENT_WITH_CONFIG_WARN'));
+    const dRows = dFilt === 'ALL' ? state.results.detail : state.results.detail.filter(r => r.Type === dFilt);
+
+    renderTable('mainTable', mRows);
+    renderTable('detailTable', dRows);
+    renderTable('missingTable', state.results.missingExtra);
+    renderTable('configTable', state.results.configIssues);
+  }
+
+  function renderTable(id, rows) {
+    const c = $(id);
+    if (!rows || !rows.length) { c.innerHTML = '<div style="padding:16px;">No data.</div>'; return; }
+    const keys = Object.keys(rows[0]);
+    const max = 500;
+    let h = '<table><thead><tr>' + keys.map(k => `<th>${escapeHtml(k)}</th>`).join('') + '</tr></thead><tbody>';
+    rows.slice(0, max).forEach(r => { h += '<tr>' + keys.map(k => `<td>${escapeHtml(r[k])}</td>`).join('') + '</tr>'; });
+    h += '</tbody></table>';
+    if (rows.length > max) h += `<div style="padding:12px; color:var(--muted)">Showing ${max} of ${rows.length} rows. Export for full data.</div>`;
+    c.innerHTML = h;
+  }
+
+  // Action Script Generation
+  async function generateActionScript() {
+    try {
+      const vName = $('viewpointName').value.trim();
+      if (!vName) throw new Error("Viewpoint name required.");
+      if (state.config.mappingUsage !== 'yes') throw new Error("Requires Mapping Mode = Yes.");
+      
+      let calcProps = {};
+      const cFile = $('calcPropsFile').files[0];
+      if (cFile) {
+        // Fix: Use parseCSV for robustness
+        const text = await cFile.text();
+        const p = parseCSV(text);
+        p.rows.forEach(r => {
+          const vals = Object.values(r);
+          if (vals.length >= 2) calcProps[vals[0].trim()] = ['true','1','yes'].includes(String(vals[1]).toLowerCase().trim());
+        });
+      }
+
+      const pairs = state.compareFields.available.filter(p => state.compareFields.selectedIds.has(p.id));
+      const [dk] = getSelectedKeys();
+      
+      const headers = ['ActionCode'];
+      for(let i=0; i<state.config.keyCount; i++) {
+        if(i===0) headers.push('Name');
+        else if(i===1) headers.push('Parent');
+        else headers.push(`Key_${i+1}`); // Dynamic headers
+      }
+      pairs.forEach(p => headers.push(p.ep));
+
+      const data = [headers];
+      const detailRows = state.results.detail.filter(r => r.Type === 'VALUE_MISMATCH');
+      const grouped = {};
+      detailRows.forEach(r => {
+        const k = Array.from({length:state.config.keyCount}).map((_,i)=>r[`Key ${i+1}`]).join(COMPOSITE_SEP);
+        if (!grouped[k]) grouped[k] = { keys: r, diffs: {} };
+        grouped[k].diffs[r.Field] = r.DRM_Val === '' ? '<clear>' : r.DRM_Val;
+      });
+
+      Object.values(grouped).forEach(g => {
+        const r = ['Update'];
+        for(let i=0; i<state.config.keyCount; i++) r.push(g.keys[`Key ${i+1}`]);
+        pairs.forEach(p => {
+          if (calcProps[p.dp] || calcProps[p.ep]) r.push('');
+          else r.push(g.diffs[p.label] !== undefined ? g.diffs[p.label] : '');
+        });
+        data.push(r);
+      });
+
+      if(data.length === 1) throw new Error("No update actions required.");
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), vName);
+      XLSX.writeFile(wb, `Action_Script_${vName}.xlsx`);
+      $('actionModal').style.display = 'none';
+      setStatus(`Generated script for ${data.length-1} records.`, 'success');
+
+    } catch(err) {
+      alert("Error: " + err.message);
+    }
+  }
+
+  function exportExcel() {
+    if(!state.results.main.length) return alert('No data to export');
+    const wb = XLSX.utils.book_new();
+    const aoa = s => s && s.length ? XLSX.utils.json_to_sheet(s) : XLSX.utils.aoa_to_sheet([['No data']]);
+    XLSX.utils.book_append_sheet(wb, aoa(state.results.main), "Main");
+    XLSX.utils.book_append_sheet(wb, aoa(state.results.detail), "Details");
+    XLSX.utils.book_append_sheet(wb, aoa(state.results.missingExtra), "Missing");
+    XLSX.utils.book_append_sheet(wb, aoa(state.results.configIssues), "Config Issues");
+    XLSX.writeFile(wb, 'DRM_EDMCS_Comparison.xlsx');
+  }
+
+  // Event Listeners
+  document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
+    updateKeySelectsUI();
+
+    $('incKeyBtn').addEventListener('click', () => { if(state.config.keyCount<10) { state.config.keyCount++; $('keyCountVal').textContent = state.config.keyCount; updateKeySelectsUI(); }});
+    $('decKeyBtn').addEventListener('click', () => { if(state.config.keyCount>1) { state.config.keyCount--; $('keyCountVal').textContent = state.config.keyCount; updateKeySelectsUI(); }});
+    
+    document.querySelectorAll('input[name="mappingUsage"]').forEach(r => r.addEventListener('change', e => {
+      state.config.mappingUsage = e.target.value;
+      $('mappingFileGroup').classList.toggle('hidden', e.target.value==='no');
+    }));
+
+    ['drmFile', 'edmcsFile', 'mappingFile'].forEach(id => $(id).addEventListener('change', e => { state.files[id.replace('File','')] = e.target.files[0]; }));
+
+    $('loadHeadersBtn').addEventListener('click', async () => {
+      try {
+        showLoading("Reading files...");
+        const parseF = async (file) => file ? parseCSV(await file.text()) : null;
+        if(state.files.drm) {
+            state.parsed.drm = await parseF(state.files.drm);
+            if(state.parsed.drm.rows.length > 50000) alert("Large file detected (>50K rows). Comparison may take several seconds.");
+        }
+        if(state.files.edmcs) state.parsed.edmcs = await parseF(state.files.edmcs);
+        if(state.config.mappingUsage==='yes' && state.files.mapping) state.parsed.mapping = await parseF(state.files.mapping);
+        
+        updateKeySelectsUI();
+        buildAvailableCompareFields();
+        setStatus("Headers loaded. Configure keys and fields, then compare.", "success");
+      } catch(err) {
+        setStatus("Load Error: " + err.message, "error");
+      } finally {
+        hideLoading();
+      }
+    });
+
+    $('selectAllBtn').addEventListener('click', () => { state.compareFields.available.forEach(f => { if(!f.isKey) state.compareFields.selectedIds.add(f.id); }); renderCompareFields(); });
+    $('clearAllBtn').addEventListener('click', () => { state.compareFields.selectedIds.clear(); renderCompareFields(); });
+    $('resetRecBtn').addEventListener('click', () => { state.compareFields.selectedIds = new Set(state.compareFields.recommendedIds); renderCompareFields(); });
+    $('compareSearch').addEventListener('input', e => { state.compareFields.search = e.target.value; renderCompareFields(); });
+    
+    $('validateBtn').addEventListener('click', () => {
+      try { validateSelectedKeys(); setStatus("Setup valid.", "success"); } catch(e) { setStatus(e.message, "error"); }
+    });
+    
+    $('compareBtn').addEventListener('click', runComparison);
+    
+    $('mainFilter').addEventListener('change', updateResultViews);
+    $('detailFilter').addEventListener('change', updateResultViews);
+    
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn, .tab-content').forEach(el => el.classList.remove('active'));
+        b.classList.add('active'); $(b.dataset.tab).classList.add('active');
+      });
+    });
+
+    $('dlExcelBtn').addEventListener('click', exportExcel);
+    $('dlMainBtn').addEventListener('click', () => downloadText('Main.csv', toCSV(state.results.main), 'text/csv'));
+    $('dlDetailBtn').addEventListener('click', () => downloadText('Details.csv', toCSV(state.results.detail), 'text/csv'));
+    $('dlMissBtn').addEventListener('click', () => downloadText('Missing.csv', toCSV(state.results.missingExtra), 'text/csv'));
+    
+    $('genActionBtn').addEventListener('click', () => $('actionModal').style.display='flex');
+    $('cancelActionBtn').addEventListener('click', () => $('actionModal').style.display='none');
+    $('confirmActionBtn').addEventListener('click', generateActionScript);
+    
+    $('resetBtn').addEventListener('click', () => {
+      if(confirm('Are you sure you want to reset everything?')) location.reload();
+    });
+  });
+</script>
+</body>
+</html>

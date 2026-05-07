@@ -1,0 +1,12 @@
+{
+  "drm_file": "drm_export.csv",
+  "edmcs_file": "edmcs_export.csv",
+  "mapping_file": "mapping.csv",
+  "calc_props_file": "",
+  
+  "key_columns": ["Entity", "Account"],
+  "mapping_mode": "yes",
+  
+  "viewpoint_name": "Entity_Viewpoint",
+  "encoding": "utf-8"
+}

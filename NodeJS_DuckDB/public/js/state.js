@@ -12,8 +12,9 @@ export const state = {
   },
   rowCounts: { drm: null, edmcs: null },
   mappingMode: 'yes',
-  keys: [{ drm: '', edmcs: '' }],
-  pairs: [],            // [{drm, edmcs, rule, selected}]
+  keys: [{ drm: '', edmcs: '', rule: '' }],
+  pairs: [],            // [{drm, edmcs, rule, selected, mode}]
+  customPairs: [],      // user-added manual mappings; survive mode changes
   recommendedIds: new Set(),
   viewpointName: 'Entity_Viewpoint',
   job: null,

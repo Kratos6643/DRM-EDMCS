@@ -51,9 +51,10 @@ router.post('/validate', async (req, res) => {
       return res.status(400).json({ error: 'All key column slots must be filled' });
     }
 
+    const keyRules = Array.isArray(body.key_rules) ? body.key_rules : [];
     const [dDups, eDups] = await Promise.all([
-      checkDuplicates(drmFile, body.drm_keys, body.drm_delim),
-      checkDuplicates(edmcsFile, body.edmcs_keys, body.edmcs_delim),
+      checkDuplicates(drmFile, body.drm_keys, body.drm_delim, keyRules),
+      checkDuplicates(edmcsFile, body.edmcs_keys, body.edmcs_delim, keyRules),
     ]);
 
     res.json({
@@ -81,6 +82,7 @@ router.post('/run', async (req, res) => {
       selected_fields: body.selected_fields || [],
       drm_delim: body.drm_delim || null,
       edmcs_delim: body.edmcs_delim || null,
+      key_rules: Array.isArray(body.key_rules) ? body.key_rules : [],
     };
     if (!config.drm_file || !config.edmcs_file) {
       return res.status(400).json({ error: 'DRM and EDMCS files are required' });
@@ -214,7 +216,11 @@ router.get('/drilldown/:jobId', async (req, res) => {
       job.config.drm_keys,
       job.config.edmcs_keys,
       keyVals,
-      { drmDelim: job.config.drm_delim, edmcsDelim: job.config.edmcs_delim },
+      {
+        drmDelim: job.config.drm_delim,
+        edmcsDelim: job.config.edmcs_delim,
+        keyRules: job.config.key_rules || [],
+      },
     );
     res.json({ ...data, drmKeys: job.config.drm_keys, edmcsKeys: job.config.edmcs_keys });
   } catch (err) {

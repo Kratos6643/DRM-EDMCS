@@ -119,7 +119,9 @@
     <article id="step-keys" class="card">
       <header class="card-h">
         <h2>2. Key Columns</h2>
-        <p>Select one or more column pairs that uniquely identify each record. Add multiple for composite keys.</p>
+        <p>Select one or more column pairs that uniquely identify each record. Add multiple for composite keys.
+        Use the <strong>Rule</strong> field to normalize key values before joining — e.g. <code>PREFIX_STRIP:VE_</code>
+        to strip a <code>VE_</code> prefix so <code>VE_Version</code> matches <code>Version</code>.</p>
       </header>
       <div id="keyRows" class="key-rows"></div>
       <div class="card-actions">
@@ -137,10 +139,35 @@
       <div class="field-toolbar">
         <input type="search" id="fieldSearch" placeholder="Search fields, rules…" />
         <div class="spacer"></div>
+        <button class="btn-secondary" id="addMappingBtn" title="Manually pair a DRM column with an EDMCS column">+ Add Mapping</button>
         <button class="btn-ghost" id="fieldRecommended" title="Select all fields except audit/timestamp/creation columns">★ Recommended</button>
         <button class="btn-ghost" id="fieldSelectAll">Select All</button>
         <button class="btn-ghost" id="fieldClearAll">Clear All</button>
         <span class="muted" id="fieldCount">0 / 0 selected</span>
+      </div>
+      <div id="addMappingForm" class="add-mapping-form" hidden>
+        <div class="amf-grid">
+          <label>
+            <span>DRM column</span>
+            <input type="text" id="amfDrm" list="amfDrmList" placeholder="Type to search…" autocomplete="off">
+            <datalist id="amfDrmList"></datalist>
+          </label>
+          <span class="amf-arrow">→</span>
+          <label>
+            <span>EDMCS column</span>
+            <input type="text" id="amfEdmcs" list="amfEdmcsList" placeholder="Type to search…" autocomplete="off">
+            <datalist id="amfEdmcsList"></datalist>
+          </label>
+          <label>
+            <span>Rule (optional)</span>
+            <input type="text" id="amfRule" placeholder="e.g. TRIM, TRIM_UPPER, NUMBER">
+          </label>
+        </div>
+        <div class="amf-actions">
+          <span class="muted amf-hint">Tip: combine rules with <code>,</code> — e.g. <code>TRIM,UPPER</code></span>
+          <button class="btn-ghost" id="amfCancel">Cancel</button>
+          <button class="btn-primary" id="amfAdd">Add pair</button>
+        </div>
       </div>
       <div id="fieldList" class="field-list"></div>
     </article>

@@ -148,6 +148,7 @@ $$('[data-clear]').forEach((b) => {
         state.headers[t] = [];
         state.rowCounts[t] = null;
         state.delimOverrides[t] = null;
+        state.customPairs = [];
       }
       refreshDropzone(t);
       await refreshFieldsFromMappingOrDirect();
@@ -203,6 +204,8 @@ function renderKeys() {
       <select data-side="drm" data-idx="${i}"></select>
       <span class="arrow">⇄</span>
       <select data-side="edmcs" data-idx="${i}"></select>
+      <input type="text" class="key-rule" data-side="rule" data-idx="${i}"
+             placeholder="Rule (e.g. PREFIX_STRIP:VE_)" value="${escapeAttr(k.rule || '')}">
     `;
     const fillSelect = (sel, opts, current) => {
       sel.innerHTML = '<option value="">— select column —</option>' +
@@ -213,9 +216,13 @@ function renderKeys() {
     row.addEventListener('change', async (e) => {
       const idx = Number(e.target.dataset.idx);
       const side = e.target.dataset.side;
+      if (side === 'rule') return; // handled below to avoid full refresh per keystroke
       state.keys[idx][side] = e.target.value;
       await refreshFieldsFromMappingOrDirect();
       emit();
+    });
+    row.querySelector('.key-rule').addEventListener('input', (e) => {
+      state.keys[Number(e.target.dataset.idx)].rule = e.target.value;
     });
     root.appendChild(row);
   });
@@ -223,7 +230,7 @@ function renderKeys() {
 
 $('#addKeyBtn').addEventListener('click', () => {
   if (state.keys.length >= 10) return;
-  state.keys.push({ drm: '', edmcs: '' });
+  state.keys.push({ drm: '', edmcs: '', rule: '' });
   renderKeys();
   emit();
 });
@@ -242,6 +249,7 @@ async function refreshFieldsFromMappingOrDirect() {
   if (!state.files.drm || !state.files.edmcs) {
     state.pairs = [];
     state.recommendedIds = new Set();
+    refreshAddMappingForm();
     renderFields();
     refreshSidebar();
     return;
@@ -249,6 +257,7 @@ async function refreshFieldsFromMappingOrDirect() {
   const dKeys = state.keys.map((k) => k.drm).filter(Boolean);
   const eKeys = state.keys.map((k) => k.edmcs).filter(Boolean);
 
+  let basePairs = [];
   if (state.mappingMode === 'yes' && state.files.mapping) {
     try {
       const { pairs } = await api.fetchMappingPairs({
@@ -258,28 +267,57 @@ async function refreshFieldsFromMappingOrDirect() {
         drm_delim: effectiveDelim('drm'),
         edmcs_delim: effectiveDelim('edmcs'),
       });
-      state.pairs = pairs
-        .filter((p) => !dKeys.includes(p.drm) && !eKeys.includes(p.edmcs))
-        .map((p) => ({ ...p, selected: !isAuditField(`${p.drm} ${p.edmcs} ${p.rule || ''}`) }));
+      basePairs = pairs.map((p) => ({
+        ...p,
+        mode: 'mapped',
+        selected: !isAuditField(`${p.drm} ${p.edmcs} ${p.rule || ''}`),
+      }));
     } catch (err) {
-      state.pairs = [];
+      basePairs = [];
       toast(err.message, 'error');
     }
   } else if (state.mappingMode === 'no') {
     const eSet = new Set(state.headers.edmcs);
-    state.pairs = state.headers.drm
-      .filter((h) => eSet.has(h) && !dKeys.includes(h) && !eKeys.includes(h))
-      .map((h) => ({ drm: h, edmcs: h, rule: '', selected: !isAuditField(h) }));
-  } else {
-    state.pairs = [];
+    basePairs = state.headers.drm
+      .filter((h) => eSet.has(h))
+      .map((h) => ({ drm: h, edmcs: h, rule: '', mode: 'direct', selected: !isAuditField(h) }));
   }
+
+  // Merge custom pairs: custom OVERRIDES auto when (drm, edmcs) collides.
+  const customByKey = new Map(state.customPairs.map((p) => [pairId(p), p]));
+  const seenCustom = new Set();
+  const merged = basePairs.map((p) => {
+    const k = pairId(p);
+    if (customByKey.has(k)) {
+      seenCustom.add(k);
+      const c = customByKey.get(k);
+      return { ...c, mode: 'custom', selected: c.selected !== false };
+    }
+    return p;
+  });
+  for (const c of state.customPairs) {
+    const k = pairId(c);
+    if (!seenCustom.has(k)) {
+      merged.push({ ...c, mode: 'custom', selected: c.selected !== false });
+    }
+  }
+
+  state.pairs = merged.filter((p) => !dKeys.includes(p.drm) && !eKeys.includes(p.edmcs));
 
   state.recommendedIds = new Set(
     state.pairs.filter((p) => !isAuditField(`${p.drm} ${p.edmcs} ${p.rule || ''}`)).map(pairId)
   );
 
+  refreshAddMappingForm();
   renderFields();
   refreshSidebar();
+}
+
+function refreshAddMappingForm() {
+  const dl1 = $('#amfDrmList');
+  const dl2 = $('#amfEdmcsList');
+  dl1.innerHTML = state.headers.drm.map((h) => `<option value="${escapeAttr(h)}">`).join('');
+  dl2.innerHTML = state.headers.edmcs.map((h) => `<option value="${escapeAttr(h)}">`).join('');
 }
 
 function renderFields() {
@@ -304,6 +342,7 @@ function renderFields() {
       row.className = 'field-row';
       const ruleBadge = p.rule ? `<span class="rule">${escapeHtml(p.rule)}</span>` : '';
       const isAudit = isAuditField(`${p.drm} ${p.edmcs}`);
+      const isCustom = p.mode === 'custom';
       row.innerHTML = `
         <label>
           <input type="checkbox" ${p.selected ? 'checked' : ''}>
@@ -311,16 +350,34 @@ function renderFields() {
             <span class="name">${escapeHtml(p.drm)}</span>
             <span class="arrow">→</span>
             <span class="name">${escapeHtml(p.edmcs)}</span>
-            ${p.drm === p.edmcs ? '' : '<span class="pill">remapped</span>'}
+            ${isCustom ? '<span class="pill custom">custom</span>' : (p.drm === p.edmcs ? '' : '<span class="pill">remapped</span>')}
             ${isAudit ? '<span class="pill" style="background:var(--warning-bg);color:var(--warning-text);">audit</span>' : ''}
           </div>
         </label>
-        <div>${ruleBadge}</div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          ${ruleBadge}
+          ${isCustom ? `<button class="row-remove" title="Remove this manual mapping" data-remove-drm="${escapeAttr(p.drm)}" data-remove-edmcs="${escapeAttr(p.edmcs)}">×</button>` : ''}
+        </div>
       `;
       row.querySelector('input').addEventListener('change', (e) => {
         p.selected = e.target.checked;
+        if (isCustom) {
+          const cp = state.customPairs.find((c) => c.drm === p.drm && c.edmcs === p.edmcs);
+          if (cp) cp.selected = e.target.checked;
+        }
         updateFieldCount();
       });
+      const removeBtn = row.querySelector('.row-remove');
+      if (removeBtn) {
+        removeBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          const d = removeBtn.dataset.removeDrm;
+          const ed = removeBtn.dataset.removeEdmcs;
+          state.customPairs = state.customPairs.filter((c) => !(c.drm === d && c.edmcs === ed));
+          await refreshFieldsFromMappingOrDirect();
+          toast('Removed manual mapping', 'success');
+        });
+      }
       root.appendChild(row);
     }
   }
@@ -339,6 +396,49 @@ $('#fieldRecommended').addEventListener('click', () => {
   state.pairs.forEach((p) => { p.selected = state.recommendedIds.has(pairId(p)); });
   renderFields();
   toast(`Selected ${state.recommendedIds.size} recommended fields (excluded audit/timestamp columns)`, 'success');
+});
+
+// === Manual mapping form ===
+$('#addMappingBtn').addEventListener('click', () => {
+  if (!state.headers.drm.length || !state.headers.edmcs.length) {
+    return toast('Load DRM and EDMCS files first', 'error');
+  }
+  const f = $('#addMappingForm');
+  f.hidden = !f.hidden;
+  if (!f.hidden) {
+    refreshAddMappingForm();
+    $('#amfDrm').focus();
+  }
+});
+$('#amfCancel').addEventListener('click', () => {
+  $('#addMappingForm').hidden = true;
+  $('#amfDrm').value = '';
+  $('#amfEdmcs').value = '';
+  $('#amfRule').value = '';
+});
+$('#amfAdd').addEventListener('click', async () => {
+  const drm = $('#amfDrm').value.trim();
+  const edmcs = $('#amfEdmcs').value.trim();
+  const rule = $('#amfRule').value.trim();
+  if (!drm || !edmcs) return toast('Pick both DRM and EDMCS columns', 'error');
+  if (!state.headers.drm.includes(drm)) return toast(`DRM column "${drm}" not found`, 'error');
+  if (!state.headers.edmcs.includes(edmcs)) return toast(`EDMCS column "${edmcs}" not found`, 'error');
+  if (state.customPairs.some((c) => c.drm === drm && c.edmcs === edmcs)) {
+    return toast('That pair already exists', 'error');
+  }
+  state.customPairs.push({ drm, edmcs, rule, mode: 'custom', selected: true });
+  $('#amfDrm').value = '';
+  $('#amfEdmcs').value = '';
+  $('#amfRule').value = '';
+  await refreshFieldsFromMappingOrDirect();
+  toast(`Added ${drm} → ${edmcs}`, 'success');
+  $('#amfDrm').focus();
+});
+$$('#amfDrm, #amfEdmcs, #amfRule').forEach((el) => {
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('#amfAdd').click(); }
+    if (e.key === 'Escape') $('#amfCancel').click();
+  });
 });
 
 // ============================================================
@@ -399,6 +499,7 @@ $('#validateBtn').addEventListener('click', async () => {
       edmcs_id: state.files.edmcs.id,
       drm_keys: dKeys,
       edmcs_keys: eKeys,
+      key_rules: state.keys.map((k) => k.rule || ''),
       drm_delim: effectiveDelim('drm'),
       edmcs_delim: effectiveDelim('edmcs'),
     });
@@ -460,6 +561,7 @@ $('#runBtn').addEventListener('click', async () => {
       mapping_mode: state.mappingMode,
       viewpoint_name: state.viewpointName,
       selected_fields: state.pairs.filter((p) => p.selected).map((p) => ({ drm: p.drm, edmcs: p.edmcs, rule: p.rule || '' })),
+      key_rules: state.keys.map((k) => k.rule || ''),
       drm_delim: effectiveDelim('drm'),
       edmcs_delim: effectiveDelim('edmcs'),
     };

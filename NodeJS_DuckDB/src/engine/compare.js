@@ -34,24 +34,32 @@ export async function previewCsv(filePath, limit = 100, delim) {
   }
 }
 
-export async function checkDuplicates(filePath, keys, delim) {
+export async function checkDuplicates(filePath, keys, delim, keyRules = []) {
   if (!keys || !keys.length) return { count: 0, samples: [] };
   const d = delim || (await detectCsvFormat(filePath)).delimiter;
   const db = await createDb();
   try {
     await db.exec(`CREATE VIEW v AS SELECT * FROM ${readCsvSql(filePath, d)}`);
-    const keyCols = keys.map((k) => q(k)).join(', ');
+    const keyExprs = keys.map((k, i) => {
+      const rule = keyRules[i] || '';
+      const expr = rule ? buildNormalizeExpr(q(k), rule) : q(k);
+      return `${expr} AS ${q(`Key_${i + 1}`)}`;
+    }).join(', ');
+    const keyGroup = keys.map((k, i) => {
+      const rule = keyRules[i] || '';
+      return rule ? buildNormalizeExpr(q(k), rule) : q(k);
+    }).join(', ');
     const dupRows = await db.all(`
-      SELECT ${keyCols}, COUNT(*) AS n
+      SELECT ${keyExprs}, COUNT(*) AS n
       FROM v
-      GROUP BY ${keyCols}
+      GROUP BY ${keyGroup}
       HAVING COUNT(*) > 1
       ORDER BY n DESC
       LIMIT 5
     `);
     const total = await db.all(`
       SELECT COUNT(*) AS n FROM (
-        SELECT ${keyCols} FROM v GROUP BY ${keyCols} HAVING COUNT(*) > 1
+        SELECT ${keyGroup} FROM v GROUP BY ${keyGroup} HAVING COUNT(*) > 1
       )
     `);
     return {
@@ -72,16 +80,20 @@ export async function checkDuplicates(filePath, keys, delim) {
 export async function drilldownRecord(drmFile, edmcsFile, dKeys, eKeys, keyVals, opts = {}) {
   const dDelim = opts.drmDelim || (await detectCsvFormat(drmFile)).delimiter;
   const eDelim = opts.edmcsDelim || (await detectCsvFormat(edmcsFile)).delimiter;
+  const keyRules = opts.keyRules || [];
   const db = await createDb();
   try {
     await db.exec(`CREATE VIEW drm AS SELECT * FROM ${readCsvSql(drmFile, dDelim)}`);
     await db.exec(`CREATE VIEW edmcs AS SELECT * FROM ${readCsvSql(edmcsFile, eDelim)}`);
 
-    const dCond = dKeys.map((k, i) => `${q(k)} = ${lit(keyVals[i] ?? '')}`).join(' AND ');
-    const eCond = eKeys.map((k, i) => `${q(k)} = ${lit(keyVals[i] ?? '')}`).join(' AND ');
+    const buildCond = (cols) => cols.map((k, i) => {
+      const rule = keyRules[i] || '';
+      const expr = rule ? buildNormalizeExpr(q(k), rule) : q(k);
+      return `${expr} = ${lit(keyVals[i] ?? '')}`;
+    }).join(' AND ');
 
-    const [drm] = await db.all(`SELECT * FROM drm WHERE ${dCond} LIMIT 1`);
-    const [edmcs] = await db.all(`SELECT * FROM edmcs WHERE ${eCond} LIMIT 1`);
+    const [drm] = await db.all(`SELECT * FROM drm WHERE ${buildCond(dKeys)} LIMIT 1`);
+    const [edmcs] = await db.all(`SELECT * FROM edmcs WHERE ${buildCond(eKeys)} LIMIT 1`);
     return {
       drm: drm ? stringify(drm) : null,
       edmcs: edmcs ? stringify(edmcs) : null,
@@ -134,9 +146,23 @@ export async function runComparison(config, log = console.log) {
     pairs = pairs.filter((p) => !dKeys.includes(p.drm) && !eKeys.includes(p.edmcs));
     log(`Comparing ${pairs.length} fields across ${dKeys.length} key column(s).`);
 
-    const joinCond = dKeys.map((dk, i) => `d.${q(dk)} = e.${q(eKeys[i])}`).join(' AND ');
-    const keySelD = dKeys.map((dk, i) => `d.${q(dk)} AS ${q(`Key_${i + 1}`)}`).join(', ');
-    const keySelE = eKeys.map((ek, i) => `e.${q(ek)} AS ${q(`Key_${i + 1}`)}`).join(', ');
+    const keyRules = Array.isArray(config.key_rules) ? config.key_rules : [];
+    if (keyRules.some(Boolean)) {
+      log(`Applying key rules: ${keyRules.map((r, i) => `Key_${i + 1}=${r || '∅'}`).join(', ')}`);
+    }
+
+    const dKeyExpr = (i) => {
+      const r = keyRules[i] || '';
+      return r ? buildNormalizeExpr(`d.${q(dKeys[i])}`, r) : `d.${q(dKeys[i])}`;
+    };
+    const eKeyExpr = (i) => {
+      const r = keyRules[i] || '';
+      return r ? buildNormalizeExpr(`e.${q(eKeys[i])}`, r) : `e.${q(eKeys[i])}`;
+    };
+
+    const joinCond = dKeys.map((_, i) => `${dKeyExpr(i)} = ${eKeyExpr(i)}`).join(' AND ');
+    const keySelD = dKeys.map((_, i) => `${dKeyExpr(i)} AS ${q(`Key_${i + 1}`)}`).join(', ');
+    const keySelE = eKeys.map((_, i) => `${eKeyExpr(i)} AS ${q(`Key_${i + 1}`)}`).join(', ');
 
     log('Finding rows missing in EDMCS...');
     const missing = await db.all(`
@@ -251,16 +277,21 @@ export async function runComparison(config, log = console.log) {
     if (missing.length) {
       const missingKeyVals = missing.map((m) => keyCols.map((c) => m[c]));
       const batchSize = 500;
+      const dKeyMatchExpr = (i) => {
+        const r = keyRules[i] || '';
+        return r ? buildNormalizeExpr(q(dKeys[i]), r) : q(dKeys[i]);
+      };
+      const normalizeJs = (await import('./normalize.js')).normalizeJs;
+      const normKey = (r) => dKeys.map((dk, i) => normalizeJs(r[dk], keyRules[i] || '')).join('');
       for (let i = 0; i < missingKeyVals.length; i += batchSize) {
         const batch = missingKeyVals.slice(i, i + batchSize);
         const conds = batch
-          .map((vals) => '(' + dKeys.map((dk, j) => `${q(dk)} = ${lit(vals[j] ?? '')}`).join(' AND ') + ')')
+          .map((vals) => '(' + dKeys.map((_, j) => `${dKeyMatchExpr(j)} = ${lit(vals[j] ?? '')}`).join(' AND ') + ')')
           .join(' OR ');
         const rows = await db.all(`SELECT * FROM drm WHERE ${conds}`);
         const byKey = new Map();
         for (const r of rows) {
-          const k = dKeys.map((dk) => r[dk]).join('');
-          byKey.set(k, r);
+          byKey.set(normKey(r), r);
         }
         for (const vals of batch) {
           const k = vals.join('');
@@ -306,6 +337,7 @@ export async function runComparison(config, log = console.log) {
       keyCount: dKeys.length,
       drmKeys: dKeys,
       edmcsKeys: eKeys,
+      keyRules,
       main: main.map(stringify),
       missing: missing.map(stringify),
       extra: extra.map(stringify),

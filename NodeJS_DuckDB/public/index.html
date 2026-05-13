@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DRM x EDMCS Comparator</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%233b82f6'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Ctext x='32' y='42' text-anchor='middle' font-family='Inter,Arial,sans-serif' font-size='26' font-weight='800' fill='white'%3ED%E2%87%84E%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">D⇄E</div>
+    <div>
+      <h1>DRM × EDMCS Comparator</h1>
+      <div class="subtitle">Powered by DuckDB · Node.js Edition</div>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <button id="profileBtn" class="btn-ghost">Profiles</button>
+    <button id="themeBtn" class="btn-ghost" title="Toggle theme">◐</button>
+  </div>
+</header>
+
+<main class="layout">
+
+  <aside class="sidebar">
+    <nav class="steps">
+      <a href="#step-files" class="step active" data-step="files"><span>1</span> Files</a>
+      <a href="#step-keys" class="step" data-step="keys"><span>2</span> Keys</a>
+      <a href="#step-fields" class="step" data-step="fields"><span>3</span> Fields</a>
+      <a href="#step-run" class="step" data-step="run"><span>4</span> Run</a>
+      <a href="#step-results" class="step" data-step="results"><span>5</span> Results</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="stat-block">
+        <div class="stat-label">DRM rows</div>
+        <div class="stat-value" id="sb-drm">—</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">EDMCS rows</div>
+        <div class="stat-value" id="sb-edmcs">—</div>
+      </div>
+      <div class="stat-block">
+        <div class="stat-label">Field pairs</div>
+        <div class="stat-value" id="sb-fields">—</div>
+      </div>
+    </div>
+  </aside>
+
+  <section class="content">
+
+    <!-- STEP 1: FILES -->
+    <article id="step-files" class="card">
+      <header class="card-h">
+        <h2>1. Input Files</h2>
+        <p>Upload your DRM and EDMCS CSV exports. Optionally include a mapping file and a calculated-properties list.</p>
+      </header>
+
+      <div class="grid-2">
+        <div class="dropzone" data-target="drm">
+          <div class="dz-title">DRM Export <span class="req">*</span></div>
+          <div class="dz-hint">Drop a CSV here or click to browse</div>
+          <input type="file" accept=".csv,.txt" hidden>
+          <div class="dz-file" data-file-info="drm"></div>
+          <div class="dz-actions">
+            <button class="btn-ghost" data-preview="drm" disabled>Preview</button>
+            <button class="btn-ghost danger" data-clear="drm" disabled>Clear</button>
+          </div>
+        </div>
+        <div class="dropzone" data-target="edmcs">
+          <div class="dz-title">EDMCS Export <span class="req">*</span></div>
+          <div class="dz-hint">Drop a CSV here or click to browse</div>
+          <input type="file" accept=".csv,.txt" hidden>
+          <div class="dz-file" data-file-info="edmcs"></div>
+          <div class="dz-actions">
+            <button class="btn-ghost" data-preview="edmcs" disabled>Preview</button>
+            <button class="btn-ghost danger" data-clear="edmcs" disabled>Clear</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="radio-group">
+          <label class="lbl">Field discovery mode</label>
+          <label class="radio"><input type="radio" name="mapping_mode" value="yes" checked> Mapping file (apply rules)</label>
+          <label class="radio"><input type="radio" name="mapping_mode" value="no"> Direct match (identical column names)</label>
+        </div>
+      </div>
+
+      <div class="grid-2" id="optionalFiles">
+        <div class="dropzone compact" data-target="mapping">
+          <div class="dz-title">Mapping File</div>
+          <div class="dz-hint">DRM Properties, EDMCS Properties, Rule</div>
+          <input type="file" accept=".csv,.txt" hidden>
+          <div class="dz-file" data-file-info="mapping"></div>
+          <div class="dz-actions">
+            <button class="btn-ghost" data-preview="mapping" disabled>Preview</button>
+            <button class="btn-ghost danger" data-clear="mapping" disabled>Clear</button>
+          </div>
+        </div>
+        <div class="dropzone compact" data-target="calc">
+          <div class="dz-title">Calculated Properties (optional)</div>
+          <div class="dz-hint">Property, IsCalculated</div>
+          <input type="file" accept=".csv,.txt" hidden>
+          <div class="dz-file" data-file-info="calc"></div>
+          <div class="dz-actions">
+            <button class="btn-ghost" data-preview="calc" disabled>Preview</button>
+            <button class="btn-ghost danger" data-clear="calc" disabled>Clear</button>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- STEP 2: KEYS -->
+    <article id="step-keys" class="card">
+      <header class="card-h">
+        <h2>2. Key Columns</h2>
+        <p>Select one or more column pairs that uniquely identify each record. Add multiple for composite keys.</p>
+      </header>
+      <div id="keyRows" class="key-rows"></div>
+      <div class="card-actions">
+        <button id="addKeyBtn" class="btn-secondary">+ Add Key</button>
+        <button id="removeKeyBtn" class="btn-ghost">− Remove Last</button>
+      </div>
+    </article>
+
+    <!-- STEP 3: FIELDS -->
+    <article id="step-fields" class="card">
+      <header class="card-h">
+        <h2>3. Comparison Fields</h2>
+        <p>Choose which fields to compare. Rules from your mapping file are shown.</p>
+      </header>
+      <div class="field-toolbar">
+        <input type="search" id="fieldSearch" placeholder="Search fields, rules…" />
+        <div class="spacer"></div>
+        <button class="btn-ghost" id="fieldSelectAll">Select All</button>
+        <button class="btn-ghost" id="fieldClearAll">Clear All</button>
+        <span class="muted" id="fieldCount">0 / 0 selected</span>
+      </div>
+      <div id="fieldList" class="field-list"></div>
+    </article>
+
+    <!-- STEP 4: RUN -->
+    <article id="step-run" class="card">
+      <header class="card-h">
+        <h2>4. Run Comparison</h2>
+        <p>Set the viewpoint name (used as Excel sheet name) and start the engine.</p>
+      </header>
+      <div class="row gap">
+        <label class="field">
+          <span>Viewpoint name</span>
+          <input type="text" id="viewpointName" value="Entity_Viewpoint">
+        </label>
+        <button id="runBtn" class="btn-primary big">▶ Run Comparison</button>
+      </div>
+      <div id="progressBox" class="progress-box" hidden>
+        <div class="progress-h">
+          <span class="dot pulse"></span>
+          <strong id="progressTitle">Running…</strong>
+          <span class="muted" id="progressElapsed"></span>
+        </div>
+        <pre id="progressLog"></pre>
+      </div>
+    </article>
+
+    <!-- STEP 5: RESULTS -->
+    <article id="step-results" class="card" hidden>
+      <header class="card-h">
+        <h2>5. Results</h2>
+      </header>
+
+      <div class="kpi-row" id="kpiRow"></div>
+
+      <div class="downloads" id="downloads"></div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="summary">Summary</button>
+        <button class="tab" data-tab="detail">Detailed Diffs</button>
+        <button class="tab" data-tab="missing">Missing in EDMCS</button>
+        <button class="tab" data-tab="extra">Extra in EDMCS</button>
+      </div>
+      <div id="tabPanels">
+        <div class="panel active" data-panel="summary">
+          <div id="summaryView" class="summary-view"></div>
+        </div>
+        <div class="panel" data-panel="detail"><div class="table-wrap" id="detailTable"></div></div>
+        <div class="panel" data-panel="missing"><div class="table-wrap" id="missingTable"></div></div>
+        <div class="panel" data-panel="extra"><div class="table-wrap" id="extraTable"></div></div>
+      </div>
+    </article>
+
+  </section>
+</main>
+
+<!-- Preview modal -->
+<div class="modal" id="previewModal" hidden>
+  <div class="modal-card">
+    <header class="modal-h">
+      <h3 id="previewTitle">Preview</h3>
+      <button class="btn-ghost" id="previewClose">✕</button>
+    </header>
+    <div class="modal-body">
+      <div class="muted" id="previewMeta"></div>
+      <div class="table-wrap" id="previewTable"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Profiles modal -->
+<div class="modal" id="profileModal" hidden>
+  <div class="modal-card">
+    <header class="modal-h">
+      <h3>Saved Profiles</h3>
+      <button class="btn-ghost" id="profileClose">✕</button>
+    </header>
+    <div class="modal-body">
+      <div class="row">
+        <input type="text" id="profileName" placeholder="Profile name">
+        <button class="btn-primary" id="profileSave">Save current config</button>
+      </div>
+      <ul class="profile-list" id="profileList"></ul>
+      <div class="muted">Profiles save key & field selections, viewpoint name, and mapping mode. Files must be re-uploaded each run.</div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module" src="/js/main.js"></script>
+</body>
+</html>

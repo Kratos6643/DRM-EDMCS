@@ -1,0 +1,21 @@
+{
+  "name": "drm-edmcs-nodejs-duckdb",
+  "version": "1.0.0",
+  "description": "DRM x EDMCS Comparator - Node.js web app powered by DuckDB",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "^1.4.0-alpha.6",
+    "exceljs": "^4.4.0",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1",
+    "uuid": "^11.0.3"
+  }
+}

@@ -51,12 +51,12 @@ export async function writeCsv(outDir, prefix, headers, rows) {
 }
 
 function csvCell(v) {
-  if (v == null) return '';
-  const s = String(v);
-  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
-    return `"${s.replace(/"/g, '""')}"`;
-  }
-  return s;
+  if (v == null || v === '') return '';
+  // Always quote string cells so embedded commas, quotes, newlines, and
+  // leading/trailing whitespace round-trip cleanly through any consumer
+  // (Excel, pandas, vendor importers).
+  const s = String(v).replace(/"/g, '""');
+  return `"${s}"`;
 }
 
 function timestamp() {

@@ -19,7 +19,6 @@
     </div>
   </div>
   <div class="topbar-actions">
-    <button id="profileBtn" class="btn-ghost">Profiles</button>
     <button id="themeBtn" class="btn-ghost" title="Toggle theme">◐</button>
   </div>
 </header>
@@ -62,9 +61,10 @@
       <div class="grid-2">
         <div class="dropzone" data-target="drm">
           <div class="dz-title">DRM Export <span class="req">*</span></div>
-          <div class="dz-hint">Drop a CSV here or click to browse</div>
-          <input type="file" accept=".csv,.txt" hidden>
+          <div class="dz-hint">Drop a CSV/TXT here or click to browse</div>
+          <input type="file" accept=".csv,.txt,.tsv" hidden>
           <div class="dz-file" data-file-info="drm"></div>
+          <div class="dz-meta" data-file-meta="drm"></div>
           <div class="dz-actions">
             <button class="btn-ghost" data-preview="drm" disabled>Preview</button>
             <button class="btn-ghost danger" data-clear="drm" disabled>Clear</button>
@@ -72,9 +72,10 @@
         </div>
         <div class="dropzone" data-target="edmcs">
           <div class="dz-title">EDMCS Export <span class="req">*</span></div>
-          <div class="dz-hint">Drop a CSV here or click to browse</div>
-          <input type="file" accept=".csv,.txt" hidden>
+          <div class="dz-hint">Drop a CSV/TXT here or click to browse</div>
+          <input type="file" accept=".csv,.txt,.tsv" hidden>
           <div class="dz-file" data-file-info="edmcs"></div>
+          <div class="dz-meta" data-file-meta="edmcs"></div>
           <div class="dz-actions">
             <button class="btn-ghost" data-preview="edmcs" disabled>Preview</button>
             <button class="btn-ghost danger" data-clear="edmcs" disabled>Clear</button>
@@ -136,6 +137,7 @@
       <div class="field-toolbar">
         <input type="search" id="fieldSearch" placeholder="Search fields, rules…" />
         <div class="spacer"></div>
+        <button class="btn-ghost" id="fieldRecommended" title="Select all fields except audit/timestamp/creation columns">★ Recommended</button>
         <button class="btn-ghost" id="fieldSelectAll">Select All</button>
         <button class="btn-ghost" id="fieldClearAll">Clear All</button>
         <span class="muted" id="fieldCount">0 / 0 selected</span>
@@ -154,8 +156,10 @@
           <span>Viewpoint name</span>
           <input type="text" id="viewpointName" value="Entity_Viewpoint">
         </label>
+        <button id="validateBtn" class="btn-secondary big">✓ Validate Setup</button>
         <button id="runBtn" class="btn-primary big">▶ Run Comparison</button>
       </div>
+      <div id="validateResult" class="validate-box" hidden></div>
       <div id="progressBox" class="progress-box" hidden>
         <div class="progress-h">
           <span class="dot pulse"></span>
@@ -178,6 +182,7 @@
 
       <div class="tabs">
         <button class="tab active" data-tab="summary">Summary</button>
+        <button class="tab" data-tab="main">Main Results</button>
         <button class="tab" data-tab="detail">Detailed Diffs</button>
         <button class="tab" data-tab="missing">Missing in EDMCS</button>
         <button class="tab" data-tab="extra">Extra in EDMCS</button>
@@ -185,6 +190,21 @@
       <div id="tabPanels">
         <div class="panel active" data-panel="summary">
           <div id="summaryView" class="summary-view"></div>
+        </div>
+        <div class="panel" data-panel="main">
+          <div class="filter-bar">
+            <label>Status filter
+              <select id="mainStatusFilter">
+                <option value="ALL">All</option>
+                <option value="MATCH">MATCH</option>
+                <option value="VALUE_DIFFERENT">VALUE_DIFFERENT</option>
+                <option value="MISSING_IN_EDMCS">MISSING_IN_EDMCS</option>
+                <option value="EXTRA_IN_EDMCS">EXTRA_IN_EDMCS</option>
+              </select>
+            </label>
+            <span class="muted hint">💡 Click any row for a side-by-side drilldown.</span>
+          </div>
+          <div class="table-wrap" id="mainTable"></div>
         </div>
         <div class="panel" data-panel="detail"><div class="table-wrap" id="detailTable"></div></div>
         <div class="panel" data-panel="missing"><div class="table-wrap" id="missingTable"></div></div>
@@ -209,20 +229,16 @@
   </div>
 </div>
 
-<!-- Profiles modal -->
-<div class="modal" id="profileModal" hidden>
-  <div class="modal-card">
+<!-- Drilldown modal -->
+<div class="modal" id="drilldownModal" hidden>
+  <div class="modal-card big">
     <header class="modal-h">
-      <h3>Saved Profiles</h3>
-      <button class="btn-ghost" id="profileClose">✕</button>
+      <h3 id="drilldownTitle">Record Drilldown</h3>
+      <button class="btn-ghost" id="drilldownClose">✕</button>
     </header>
     <div class="modal-body">
-      <div class="row">
-        <input type="text" id="profileName" placeholder="Profile name">
-        <button class="btn-primary" id="profileSave">Save current config</button>
-      </div>
-      <ul class="profile-list" id="profileList"></ul>
-      <div class="muted">Profiles save key & field selections, viewpoint name, and mapping mode. Files must be re-uploaded each run.</div>
+      <div class="muted" id="drilldownMeta"></div>
+      <div id="drilldownContent"></div>
     </div>
   </div>
 </div>

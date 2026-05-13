@@ -252,6 +252,10 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .dz-hint { color: var(--text-muted); font-size: 12px; }
 .dz-file { margin-top: 10px; font-size: 13px; font-weight: 600; word-break: break-all; }
 .dz-file.has { color: var(--success-text); }
+.dz-meta { margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; }
+.dz-meta .badge { background: var(--info-bg); color: var(--info-text); padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+.dz-meta select { font-size: 11px; padding: 2px 6px; min-width: 110px; }
+.dz-meta .lbl { color: var(--text-muted); font-weight: 600; }
 .dz-actions { display: flex; gap: 4px; margin-top: 10px; }
 
 /* === Radio === */
@@ -520,17 +524,78 @@ table.dt tbody tr:nth-child(even) td { background: rgba(0,0,0,0.015); }
 }
 .modal-body { padding: 20px; overflow: auto; }
 
-/* === Profile list === */
-.profile-list { list-style: none; padding: 0; margin: 12px 0; }
-.profile-list li {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
+/* === Validate result === */
+.validate-box {
+  margin-top: 14px;
+  padding: 12px 14px;
   border-radius: var(--radius-sm);
-  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 13px;
 }
-.profile-list .pname { font-weight: 600; }
-.profile-list .pmeta { font-size: 11px; color: var(--text-muted); }
+.validate-box.ok { border-color: var(--success); background: var(--success-bg); color: var(--success-text); }
+.validate-box.bad { border-color: var(--danger); background: var(--danger-bg); color: var(--danger-text); }
+.validate-box pre { margin: 8px 0 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+
+/* === Filter bar (results) === */
+.filter-bar {
+  display: flex; align-items: center; gap: 14px; margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.filter-bar label { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.filter-bar select { min-width: 200px; }
+.filter-bar .hint { font-size: 12px; }
+
+/* === Modal sizing === */
+.modal-card.big { max-width: 1200px; }
+
+/* === Drilldown === */
+#drilldownContent table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  margin-top: 12px;
+}
+#drilldownContent th {
+  background: var(--bg-elev);
+  border-bottom: 2px solid var(--border-strong);
+  text-align: left;
+  padding: 10px 12px;
+  font-weight: 700;
+  position: sticky; top: 0;
+}
+#drilldownContent td {
+  border-bottom: 1px solid var(--border);
+  padding: 8px 12px;
+  vertical-align: top;
+  word-break: break-word;
+}
+#drilldownContent tr.diff td { background: var(--warning-bg); color: var(--warning-text); }
+#drilldownContent tr.match td { opacity: 0.7; }
+#drilldownContent .field-cell { font-weight: 600; }
+#drilldownContent .field-cell .sub { display: block; font-weight: 400; font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+#drilldownContent .empty { color: var(--text-muted); font-style: italic; }
+#drilldownContent .val-cell { font-family: var(--mono); font-size: 12px; }
+.dd-toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+.dd-toolbar input { flex: 1; }
+
+/* === Clickable result rows === */
+table.dt tbody tr.clickable { cursor: pointer; }
+table.dt tbody tr.clickable:hover td { background: var(--info-bg); color: var(--info-text); }
+
+/* Status pills inside Main table */
+.st-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.st-MATCH { background: var(--success-bg); color: var(--success-text); }
+.st-VALUE_DIFFERENT { background: var(--warning-bg); color: var(--warning-text); }
+.st-MISSING_IN_EDMCS { background: var(--info-bg); color: var(--info-text); }
+.st-EXTRA_IN_EDMCS { background: var(--danger-bg); color: var(--danger-text); }
 
 /* === Toast === */
 .toast {

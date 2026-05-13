@@ -1,10 +1,11 @@
 export const state = {
   files: {
-    drm: null,    // { id, originalName, size }
+    drm: null,    // { id, originalName, size, delimiter, delimiterLabel }
     edmcs: null,
     mapping: null,
     calc: null,
   },
+  delimOverrides: { drm: null, edmcs: null },
   headers: {
     drm: [],
     edmcs: [],
@@ -12,41 +13,17 @@ export const state = {
   rowCounts: { drm: null, edmcs: null },
   mappingMode: 'yes',
   keys: [{ drm: '', edmcs: '' }],
-  pairs: [],          // [{drm, edmcs, rule, selected}]
+  pairs: [],            // [{drm, edmcs, rule, selected}]
+  recommendedIds: new Set(),
   viewpointName: 'Entity_Viewpoint',
   job: null,
   result: null,
+  filters: { mainStatus: 'ALL' },
 };
 
 const listeners = new Set();
 export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 export function emit() { for (const l of listeners) l(state); }
-
-const PROFILE_KEY = 'drm_edmcs_profiles_v1';
-export function loadProfiles() {
-  try { return JSON.parse(localStorage.getItem(PROFILE_KEY)) || []; }
-  catch { return []; }
-}
-export function saveProfiles(list) {
-  localStorage.setItem(PROFILE_KEY, JSON.stringify(list));
-}
-export function snapshotProfile(name) {
-  return {
-    name,
-    savedAt: Date.now(),
-    mappingMode: state.mappingMode,
-    keys: state.keys,
-    pairs: state.pairs.map((p) => ({ drm: p.drm, edmcs: p.edmcs, rule: p.rule, selected: p.selected })),
-    viewpointName: state.viewpointName,
-  };
-}
-export function applyProfile(p) {
-  state.mappingMode = p.mappingMode || 'yes';
-  state.keys = (p.keys && p.keys.length ? p.keys : [{ drm: '', edmcs: '' }]);
-  state.viewpointName = p.viewpointName || 'Entity_Viewpoint';
-  // Pairs reconciled later when mapping refresh runs
-  state._pendingPairs = p.pairs || null;
-}
 
 const THEME_KEY = 'drm_edmcs_theme';
 export function loadTheme() {
@@ -54,4 +31,19 @@ export function loadTheme() {
 }
 export function saveTheme(t) {
   localStorage.setItem(THEME_KEY, t);
+}
+
+const AUDIT_PATTERNS = [
+  'created', 'creation', 'created date', 'updated date', 'modified',
+  'timestamp', 'audit', 'load date', 'last changed', 'last export',
+  'sysdate', 'today', 'batchid', 'last month',
+];
+
+export function isAuditField(label) {
+  const l = (label || '').toLowerCase();
+  return AUDIT_PATTERNS.some((p) => l.includes(p));
+}
+
+export function pairId(p) {
+  return `${p.drm}::${p.edmcs}`;
 }

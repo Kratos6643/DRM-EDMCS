@@ -1,10 +1,12 @@
 export class DataTable {
-  constructor(container, { columns, rows, pageSize = 50, emptyText = 'No data' }) {
+  constructor(container, { columns, rows, pageSize = 50, emptyText = 'No data', onRowClick, allowHtml }) {
     this.container = container;
     this.columns = columns;
     this.rows = rows || [];
     this.pageSize = pageSize;
     this.emptyText = emptyText;
+    this.onRowClick = onRowClick || null;
+    this.allowHtml = new Set(allowHtml || []);
     this.search = '';
     this.sort = { col: null, dir: 1 };
     this.page = 0;
@@ -17,14 +19,18 @@ export class DataTable {
     let out = this.rows;
     if (this.search) {
       const q = this.search.toLowerCase();
-      out = out.filter((r) => this.columns.some((c) => String(r[c] ?? '').toLowerCase().includes(q)));
+      out = out.filter((r) => this.columns.some((c) => {
+        const v = this.allowHtml.has(c) ? (r._statusRaw ?? r[c]) : r[c];
+        return String(v ?? '').toLowerCase().includes(q);
+      }));
     }
     if (this.sort.col) {
       const c = this.sort.col;
       const d = this.sort.dir;
+      const html = this.allowHtml.has(c);
       out = [...out].sort((a, b) => {
-        const av = a[c] ?? '';
-        const bv = b[c] ?? '';
+        const av = html ? (a._statusRaw ?? a[c]) : (a[c] ?? '');
+        const bv = html ? (b._statusRaw ?? b[c]) : (b[c] ?? '');
         const an = Number(av), bn = Number(bv);
         if (!Number.isNaN(an) && !Number.isNaN(bn) && av !== '' && bv !== '') {
           return (an - bn) * d;
@@ -43,7 +49,10 @@ export class DataTable {
     };
     const csv = [
       this.columns.join(','),
-      ...rows.map((r) => this.columns.map((c) => cell(r[c])).join(',')),
+      ...rows.map((r) => this.columns.map((c) => {
+        const v = this.allowHtml.has(c) ? (r._statusRaw ?? r[c]) : r[c];
+        return cell(v);
+      }).join(',')),
     ].join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const a = document.createElement('a');
@@ -106,10 +115,19 @@ export class DataTable {
       const tbody = document.createElement('tbody');
       for (const r of slice) {
         const tr = document.createElement('tr');
+        if (this.onRowClick) {
+          tr.classList.add('clickable');
+          tr.addEventListener('click', () => this.onRowClick(r));
+        }
         for (const c of this.columns) {
           const td = document.createElement('td');
-          td.textContent = r[c] == null ? '' : String(r[c]);
-          td.title = td.textContent;
+          const val = r[c];
+          if (this.allowHtml.has(c)) {
+            td.innerHTML = val == null ? '' : String(val);
+          } else {
+            td.textContent = val == null ? '' : String(val);
+            td.title = td.textContent;
+          }
           tr.appendChild(td);
         }
         tbody.appendChild(tr);

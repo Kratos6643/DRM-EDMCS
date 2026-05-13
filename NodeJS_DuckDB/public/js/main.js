@@ -1,5 +1,5 @@
 import * as api from './api.js';
-import { state, subscribe, emit, loadProfiles, saveProfiles, snapshotProfile, applyProfile, loadTheme, saveTheme } from './state.js';
+import { state, subscribe, emit, loadTheme, saveTheme, isAuditField, pairId } from './state.js';
 import { DataTable } from './table.js';
 
 const $ = (s, root = document) => root.querySelector(s);
@@ -25,7 +25,7 @@ function toast(msg, kind = '') {
   el.className = `toast ${kind}`;
   el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 3000);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
 }
 
 // ============================================================
@@ -38,9 +38,23 @@ function bytes(n) {
   return `${(n / 1024 / 1024 / 1024).toFixed(2)} GB`;
 }
 
+function delimLabel(d) {
+  if (d === '\t') return 'tab';
+  if (d === ',') return 'comma';
+  if (d === ';') return 'semicolon';
+  if (d === '|') return 'pipe';
+  return d;
+}
+
+function effectiveDelim(target) {
+  if (!state.files[target]) return null;
+  return state.delimOverrides[target] || state.files[target].delimiter || ',';
+}
+
 function refreshDropzone(target) {
   const dz = $(`.dropzone[data-target="${target}"]`);
   const fileInfo = $(`[data-file-info="${target}"]`);
+  const fileMeta = $(`[data-file-meta="${target}"]`);
   const previewBtn = $(`[data-preview="${target}"]`);
   const clearBtn = $(`[data-clear="${target}"]`);
   const f = state.files[target];
@@ -50,9 +64,34 @@ function refreshDropzone(target) {
     fileInfo.classList.add('has');
     previewBtn.disabled = false;
     clearBtn.disabled = false;
+    if (fileMeta && (target === 'drm' || target === 'edmcs')) {
+      const cur = state.delimOverrides[target] || f.delimiter || ',';
+      fileMeta.innerHTML = `
+        <span class="lbl">Delimiter:</span>
+        <span class="badge">detected: ${delimLabel(f.delimiter || ',')}</span>
+        <select data-delim-override="${target}">
+          <option value="">use detected</option>
+          <option value=",">comma ,</option>
+          <option value="\t">tab \\t</option>
+          <option value=";">semicolon ;</option>
+          <option value="|">pipe |</option>
+        </select>
+      `;
+      const sel = fileMeta.querySelector('select');
+      sel.value = state.delimOverrides[target] || '';
+      sel.addEventListener('change', async (e) => {
+        state.delimOverrides[target] = e.target.value || null;
+        await loadHeaders(target);
+        await refreshFieldsFromMappingOrDirect();
+        emit();
+      });
+    } else if (fileMeta) {
+      fileMeta.innerHTML = '';
+    }
   } else {
     fileInfo.textContent = '';
     fileInfo.classList.remove('has');
+    if (fileMeta) fileMeta.innerHTML = '';
     previewBtn.disabled = true;
     clearBtn.disabled = true;
   }
@@ -60,7 +99,6 @@ function refreshDropzone(target) {
 
 async function handleFile(target, file) {
   if (!file) return;
-  const dz = $(`.dropzone[data-target="${target}"]`);
   const fileInfo = $(`[data-file-info="${target}"]`);
   fileInfo.textContent = `Uploading ${file.name}…`;
   fileInfo.classList.remove('has');
@@ -77,7 +115,6 @@ async function handleFile(target, file) {
     emit();
     toast(`${target.toUpperCase()} loaded`, 'success');
   } catch (err) {
-    dz.classList.remove('has-file');
     fileInfo.textContent = '';
     toast(err.message, 'error');
   }
@@ -110,6 +147,7 @@ $$('[data-clear]').forEach((b) => {
       if (t === 'drm' || t === 'edmcs') {
         state.headers[t] = [];
         state.rowCounts[t] = null;
+        state.delimOverrides[t] = null;
       }
       refreshDropzone(t);
       await refreshFieldsFromMappingOrDirect();
@@ -142,9 +180,10 @@ $$('input[name="mapping_mode"]').forEach((r) => {
 async function loadHeaders(target) {
   if (!state.files[target]) { state.headers[target] = []; return; }
   try {
-    const { headers } = await api.getHeaders(state.files[target].id);
+    const delim = effectiveDelim(target);
+    const { headers } = await api.getHeaders(state.files[target].id, delim);
     state.headers[target] = headers;
-    const { total } = await api.previewFile(state.files[target].id, 1);
+    const { total } = await api.previewFile(state.files[target].id, 1, delim);
     state.rowCounts[target] = total;
   } catch (err) {
     toast(`Failed to read headers: ${err.message}`, 'error');
@@ -202,6 +241,7 @@ $('#removeKeyBtn').addEventListener('click', async () => {
 async function refreshFieldsFromMappingOrDirect() {
   if (!state.files.drm || !state.files.edmcs) {
     state.pairs = [];
+    state.recommendedIds = new Set();
     renderFields();
     refreshSidebar();
     return;
@@ -215,10 +255,12 @@ async function refreshFieldsFromMappingOrDirect() {
         mapping_id: state.files.mapping.id,
         drm_id: state.files.drm.id,
         edmcs_id: state.files.edmcs.id,
+        drm_delim: effectiveDelim('drm'),
+        edmcs_delim: effectiveDelim('edmcs'),
       });
       state.pairs = pairs
         .filter((p) => !dKeys.includes(p.drm) && !eKeys.includes(p.edmcs))
-        .map((p) => ({ ...p, selected: true }));
+        .map((p) => ({ ...p, selected: !isAuditField(`${p.drm} ${p.edmcs} ${p.rule || ''}`) }));
     } catch (err) {
       state.pairs = [];
       toast(err.message, 'error');
@@ -227,19 +269,14 @@ async function refreshFieldsFromMappingOrDirect() {
     const eSet = new Set(state.headers.edmcs);
     state.pairs = state.headers.drm
       .filter((h) => eSet.has(h) && !dKeys.includes(h) && !eKeys.includes(h))
-      .map((h) => ({ drm: h, edmcs: h, rule: '', selected: true }));
+      .map((h) => ({ drm: h, edmcs: h, rule: '', selected: !isAuditField(h) }));
   } else {
     state.pairs = [];
   }
 
-  if (state._pendingPairs) {
-    const lookup = new Map(state._pendingPairs.map((p) => [`${p.drm}::${p.edmcs}`, p]));
-    for (const p of state.pairs) {
-      const saved = lookup.get(`${p.drm}::${p.edmcs}`);
-      if (saved) p.selected = saved.selected;
-    }
-    state._pendingPairs = null;
-  }
+  state.recommendedIds = new Set(
+    state.pairs.filter((p) => !isAuditField(`${p.drm} ${p.edmcs} ${p.rule || ''}`)).map(pairId)
+  );
 
   renderFields();
   refreshSidebar();
@@ -266,6 +303,7 @@ function renderFields() {
       const row = document.createElement('div');
       row.className = 'field-row';
       const ruleBadge = p.rule ? `<span class="rule">${escapeHtml(p.rule)}</span>` : '';
+      const isAudit = isAuditField(`${p.drm} ${p.edmcs}`);
       row.innerHTML = `
         <label>
           <input type="checkbox" ${p.selected ? 'checked' : ''}>
@@ -274,6 +312,7 @@ function renderFields() {
             <span class="arrow">→</span>
             <span class="name">${escapeHtml(p.edmcs)}</span>
             ${p.drm === p.edmcs ? '' : '<span class="pill">remapped</span>'}
+            ${isAudit ? '<span class="pill" style="background:var(--warning-bg);color:var(--warning-text);">audit</span>' : ''}
           </div>
         </label>
         <div>${ruleBadge}</div>
@@ -296,6 +335,11 @@ function updateFieldCount() {
 $('#fieldSearch').addEventListener('input', renderFields);
 $('#fieldSelectAll').addEventListener('click', () => { state.pairs.forEach((p) => (p.selected = true)); renderFields(); });
 $('#fieldClearAll').addEventListener('click', () => { state.pairs.forEach((p) => (p.selected = false)); renderFields(); });
+$('#fieldRecommended').addEventListener('click', () => {
+  state.pairs.forEach((p) => { p.selected = state.recommendedIds.has(pairId(p)); });
+  renderFields();
+  toast(`Selected ${state.recommendedIds.size} recommended fields (excluded audit/timestamp columns)`, 'success');
+});
 
 // ============================================================
 // Sidebar stats
@@ -324,24 +368,81 @@ stepIds.forEach((id) => {
 });
 
 // ============================================================
+// Validate Setup
+// ============================================================
+function gatherKeys() {
+  return {
+    dKeys: state.keys.map((k) => k.drm),
+    eKeys: state.keys.map((k) => k.edmcs),
+  };
+}
+
+$('#validateBtn').addEventListener('click', async () => {
+  const box = $('#validateResult');
+  const { dKeys, eKeys } = gatherKeys();
+  if (!state.files.drm || !state.files.edmcs) {
+    box.hidden = false; box.className = 'validate-box bad';
+    box.textContent = 'Upload DRM and EDMCS files first.';
+    return;
+  }
+  if (dKeys.some((k) => !k) || eKeys.some((k) => !k)) {
+    box.hidden = false; box.className = 'validate-box bad';
+    box.textContent = 'Fill in every key column on both sides (DRM + EDMCS).';
+    return;
+  }
+  box.hidden = false; box.className = 'validate-box';
+  box.textContent = 'Checking for duplicate keys…';
+
+  try {
+    const r = await api.validateSetup({
+      drm_id: state.files.drm.id,
+      edmcs_id: state.files.edmcs.id,
+      drm_keys: dKeys,
+      edmcs_keys: eKeys,
+      drm_delim: effectiveDelim('drm'),
+      edmcs_delim: effectiveDelim('edmcs'),
+    });
+    if (r.ok) {
+      box.className = 'validate-box ok';
+      box.innerHTML = `✓ Setup looks good. Key columns are unique on both sides. ${state.pairs.filter((p) => p.selected).length} field(s) selected.`;
+    } else {
+      box.className = 'validate-box bad';
+      const drmDup = r.drm.count
+        ? `<strong>DRM:</strong> ${r.drm.count} duplicate key group(s). Examples:\n${r.drm.samples.map((s) => '  ' + JSON.stringify(s)).join('\n')}`
+        : '';
+      const eDup = r.edmcs.count
+        ? `<strong>EDMCS:</strong> ${r.edmcs.count} duplicate key group(s). Examples:\n${r.edmcs.samples.map((s) => '  ' + JSON.stringify(s)).join('\n')}`
+        : '';
+      box.innerHTML = `✗ Duplicate keys found — comparison would produce wrong results.<pre>${drmDup}${drmDup && eDup ? '\n\n' : ''}${eDup}</pre>`;
+    }
+  } catch (err) {
+    box.className = 'validate-box bad';
+    box.textContent = `Validation failed: ${err.message}`;
+  }
+});
+
+// ============================================================
 // Run
 // ============================================================
 $('#viewpointName').addEventListener('input', (e) => { state.viewpointName = e.target.value; });
 
 $('#runBtn').addEventListener('click', async () => {
-  const dKeys = state.keys.map((k) => k.drm).filter(Boolean);
-  const eKeys = state.keys.map((k) => k.edmcs).filter(Boolean);
+  const { dKeys, eKeys } = gatherKeys();
+  const dk = dKeys.filter(Boolean);
+  const ek = eKeys.filter(Boolean);
   if (!state.files.drm || !state.files.edmcs) return toast('Upload DRM and EDMCS files first', 'error');
-  if (!dKeys.length || dKeys.length !== eKeys.length) return toast('Select matching key columns on both sides', 'error');
+  if (!dk.length || dk.length !== ek.length) return toast('Select matching key columns on both sides', 'error');
   if (state.mappingMode === 'yes' && !state.files.mapping) return toast('Mapping mode is "yes" but no mapping file is loaded', 'error');
 
   $('#step-results').hidden = true;
+  $('#validateResult').hidden = true;
   $('#progressBox').hidden = false;
   $('#progressLog').textContent = '';
   $('#progressTitle').textContent = 'Running…';
   const dot = $('.progress-h .dot');
   dot.className = 'dot pulse';
   $('#runBtn').disabled = true;
+  $('#validateBtn').disabled = true;
 
   const t0 = Date.now();
   const elapsedTimer = setInterval(() => {
@@ -354,11 +455,13 @@ $('#runBtn').addEventListener('click', async () => {
       edmcs_id: state.files.edmcs.id,
       mapping_id: state.files.mapping?.id || '',
       calc_id: state.files.calc?.id || '',
-      drm_keys: dKeys,
-      edmcs_keys: eKeys,
+      drm_keys: dk,
+      edmcs_keys: ek,
       mapping_mode: state.mappingMode,
       viewpoint_name: state.viewpointName,
       selected_fields: state.pairs.filter((p) => p.selected).map((p) => ({ drm: p.drm, edmcs: p.edmcs, rule: p.rule || '' })),
+      drm_delim: effectiveDelim('drm'),
+      edmcs_delim: effectiveDelim('edmcs'),
     };
     const { jobId } = await api.startRun(config);
     state.job = jobId;
@@ -391,29 +494,32 @@ $('#runBtn').addEventListener('click', async () => {
   } finally {
     clearInterval(elapsedTimer);
     $('#runBtn').disabled = false;
+    $('#validateBtn').disabled = false;
   }
 });
 
 // ============================================================
 // Results
 // ============================================================
-let detailTbl, missingTbl, extraTbl;
+let mainTbl, detailTbl, missingTbl, extraTbl;
 
 function renderResults() {
   const r = state.result;
   $('#step-results').hidden = false;
   $('#step-results').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  // KPIs
-  const k = $('#kpiRow');
   const s = r.stats;
-  k.innerHTML = `
+  const divergencePct = s.divergencePct.toFixed(2);
+
+  // KPIs
+  $('#kpiRow').innerHTML = `
     <div class="kpi"><div class="label">DRM rows</div><div class="value">${s.drmCount.toLocaleString()}</div></div>
     <div class="kpi"><div class="label">EDMCS rows</div><div class="value">${s.edmcsCount.toLocaleString()}</div></div>
-    <div class="kpi update"><div class="label">Updates</div><div class="value">${s.updates.toLocaleString()}</div></div>
-    <div class="kpi add"><div class="label">Adds</div><div class="value">${s.adds.toLocaleString()}</div></div>
-    <div class="kpi delete"><div class="label">Deletes</div><div class="value">${s.deletes.toLocaleString()}</div></div>
-    <div class="kpi"><div class="label">Mismatched cells</div><div class="value">${s.mismatchCells.toLocaleString()}</div></div>
+    <div class="kpi"><div class="label">Matched (exact)</div><div class="value" style="color:var(--success)">${s.matchedRecords.toLocaleString()}</div></div>
+    <div class="kpi update"><div class="label">Mismatch records</div><div class="value">${s.mismatchRecords.toLocaleString()}</div></div>
+    <div class="kpi add"><div class="label">Missing (Adds)</div><div class="value">${s.missing.toLocaleString()}</div></div>
+    <div class="kpi delete"><div class="label">Extra (Deletes)</div><div class="value">${s.extra.toLocaleString()}</div></div>
+    <div class="kpi"><div class="label">Divergence %</div><div class="value">${divergencePct}%</div></div>
     <div class="kpi"><div class="label">Duration</div><div class="value">${(s.durationMs / 1000).toFixed(2)}s</div></div>
   `;
 
@@ -422,6 +528,7 @@ function renderResults() {
   dl.innerHTML = '';
   const links = r.downloads || {};
   if (links.action) dl.insertAdjacentHTML('beforeend', `<a class="dl-btn" href="${api.downloadUrl(links.action)}">📊 Action Script (.xlsx)</a>`);
+  if (links.main) dl.insertAdjacentHTML('beforeend', `<a class="dl-btn csv" href="${api.downloadUrl(links.main)}">⬇ Main Results (.csv)</a>`);
   if (links.detail) dl.insertAdjacentHTML('beforeend', `<a class="dl-btn csv" href="${api.downloadUrl(links.detail)}">⬇ Detailed Diffs (.csv)</a>`);
   if (links.missingExtra) dl.insertAdjacentHTML('beforeend', `<a class="dl-btn csv" href="${api.downloadUrl(links.missingExtra)}">⬇ Missing/Extra (.csv)</a>`);
   if (!dl.children.length) dl.innerHTML = `<div class="muted">No actions detected — files already aligned.</div>`;
@@ -430,9 +537,12 @@ function renderResults() {
   $('#summaryView').innerHTML = `
     <div class="summary-row"><span class="k">DRM rows</span><span class="v">${s.drmCount.toLocaleString()}</span></div>
     <div class="summary-row"><span class="k">EDMCS rows</span><span class="v">${s.edmcsCount.toLocaleString()}</span></div>
-    <div class="summary-row"><span class="k">Missing in EDMCS</span><span class="v" style="color:var(--success)">${s.missing.toLocaleString()}</span></div>
-    <div class="summary-row"><span class="k">Extra in EDMCS</span><span class="v" style="color:var(--danger)">${s.extra.toLocaleString()}</span></div>
-    <div class="summary-row"><span class="k">Mismatched cells</span><span class="v" style="color:var(--warning)">${s.mismatchCells.toLocaleString()}</span></div>
+    <div class="summary-row"><span class="k">Matched records (no diffs)</span><span class="v" style="color:var(--success)">${s.matchedRecords.toLocaleString()}</span></div>
+    <div class="summary-row"><span class="k">Records with value diffs</span><span class="v" style="color:var(--warning)">${s.mismatchRecords.toLocaleString()}</span></div>
+    <div class="summary-row"><span class="k">Missing in EDMCS (DRM only)</span><span class="v" style="color:var(--success)">${s.missing.toLocaleString()}</span></div>
+    <div class="summary-row"><span class="k">Extra in EDMCS (EDMCS only)</span><span class="v" style="color:var(--danger)">${s.extra.toLocaleString()}</span></div>
+    <div class="summary-row"><span class="k">Total mismatched cells</span><span class="v" style="color:var(--warning)">${s.mismatchCells.toLocaleString()}</span></div>
+    <div class="summary-row"><span class="k">Divergence %</span><span class="v">${divergencePct}%</span></div>
     <div class="summary-row"><span class="k">Action rows (Update+Add+Delete)</span><span class="v">${(s.updates + s.adds + s.deletes).toLocaleString()}</span></div>
     <div class="summary-row"><span class="k">Compared fields</span><span class="v">${r.pairs.length}</span></div>
     <div class="summary-row"><span class="k">Key columns</span><span class="v">${r.keyCount}</span></div>
@@ -441,22 +551,55 @@ function renderResults() {
 
   // Tables
   const keyCols = Array.from({ length: r.keyCount }, (_, i) => `Key_${i + 1}`);
+
+  // Decorate Main rows: convert Status to colored pill
+  const mainDecorated = r.main.map((row) => ({
+    ...row,
+    _statusRaw: row.Status,
+    Status: `<span class="st-pill st-${row.Status}">${row.Status}</span>`,
+  }));
+
+  mainTbl = new DataTable($('#mainTable'), {
+    columns: [...keyCols, 'Status', 'DiffCount', 'Diffs'],
+    rows: mainDecorated,
+    emptyText: 'No results.',
+    allowHtml: ['Status'],
+    onRowClick: (row) => openDrilldown(keyCols.map((c) => row[c])),
+  });
+
   detailTbl = new DataTable($('#detailTable'), {
     columns: [...keyCols, 'Field', 'DRM_Val', 'EDMCS_Val', 'Rule'],
     rows: r.detail,
     emptyText: 'No value mismatches.',
+    onRowClick: (row) => openDrilldown(keyCols.map((c) => row[c])),
   });
   missingTbl = new DataTable($('#missingTable'), {
     columns: keyCols,
     rows: r.missing,
     emptyText: 'No rows missing in EDMCS.',
+    onRowClick: (row) => openDrilldown(keyCols.map((c) => row[c])),
   });
   extraTbl = new DataTable($('#extraTable'), {
     columns: keyCols,
     rows: r.extra,
     emptyText: 'No extra rows in EDMCS.',
+    onRowClick: (row) => openDrilldown(keyCols.map((c) => row[c])),
   });
 }
+
+// Main status filter
+$('#mainStatusFilter').addEventListener('change', (e) => {
+  if (!mainTbl || !state.result) return;
+  const v = e.target.value;
+  const keyCols = Array.from({ length: state.result.keyCount }, (_, i) => `Key_${i + 1}`);
+  const all = state.result.main.map((row) => ({
+    ...row,
+    _statusRaw: row.Status,
+    Status: `<span class="st-pill st-${row.Status}">${row.Status}</span>`,
+  }));
+  const rows = v === 'ALL' ? all : all.filter((r) => r._statusRaw === v);
+  mainTbl.setRows(rows);
+});
 
 // Tabs
 $$('.tab').forEach((t) => {
@@ -465,6 +608,103 @@ $$('.tab').forEach((t) => {
     const name = t.dataset.tab;
     $$('.panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === name));
   });
+});
+
+// ============================================================
+// Drilldown modal
+// ============================================================
+async function openDrilldown(keyVals) {
+  if (!state.job) return;
+  const cleaned = keyVals.map((v) => (v == null ? '' : String(v)));
+  $('#drilldownTitle').textContent = `Record · ${cleaned.join(' | ')}`;
+  $('#drilldownMeta').textContent = 'Loading…';
+  $('#drilldownContent').innerHTML = '';
+  $('#drilldownModal').hidden = false;
+
+  try {
+    const data = await api.fetchDrilldown(state.job, cleaned);
+    const drmRow = data.drm;
+    const edmcsRow = data.edmcs;
+    const pairs = state.result.pairs;
+
+    if (!drmRow && !edmcsRow) {
+      $('#drilldownMeta').textContent = 'Record not found in either source.';
+      return;
+    }
+
+    const status = !drmRow ? 'EXTRA_IN_EDMCS' : !edmcsRow ? 'MISSING_IN_EDMCS' : 'matched';
+    let metaParts = [];
+    if (drmRow) metaParts.push('Found in DRM');
+    if (edmcsRow) metaParts.push('Found in EDMCS');
+    metaParts.push(`<span class="st-pill st-${status}">${status === 'matched' ? 'MATCHED' : status}</span>`);
+    $('#drilldownMeta').innerHTML = metaParts.join(' · ');
+
+    let html = `
+      <div class="dd-toolbar">
+        <input type="search" id="ddSearch" placeholder="Filter fields…">
+        <label style="display:inline-flex;gap:6px;align-items:center;font-size:13px;color:var(--text-muted);">
+          <input type="checkbox" id="ddDiffOnly"> Show diffs only
+        </label>
+      </div>
+      <table id="ddTable">
+        <thead><tr><th style="width:30%">Field</th><th style="width:35%">DRM Value</th><th style="width:35%">EDMCS Value</th></tr></thead>
+        <tbody>
+    `;
+
+    const rows = pairs.map((p) => {
+      const dV = drmRow ? (drmRow[p.drm] ?? '') : null;
+      const eV = edmcsRow ? (edmcsRow[p.edmcs] ?? '') : null;
+      const dNorm = drmRow ? normalizeJs(dV, p.rule) : null;
+      const eNorm = edmcsRow ? normalizeJs(eV, p.rule) : null;
+      const isDiff = drmRow && edmcsRow && dNorm !== eNorm;
+      return { p, dV, eV, isDiff, missing: !drmRow || !edmcsRow };
+    });
+
+    for (const { p, dV, eV, isDiff, missing } of rows) {
+      const cls = isDiff ? 'diff' : (missing ? '' : 'match');
+      const dDisplay = drmRow == null ? `<span class="empty">— record missing in DRM —</span>` : (dV === '' ? `<span class="empty">∅</span>` : escapeHtml(dV));
+      const eDisplay = edmcsRow == null ? `<span class="empty">— record missing in EDMCS —</span>` : (eV === '' ? `<span class="empty">∅</span>` : escapeHtml(eV));
+      const ruleSub = p.rule ? `<span class="sub">Rule: ${escapeHtml(p.rule)}</span>` : '';
+      const mapSub = p.drm !== p.edmcs ? `<span class="sub">${escapeHtml(p.drm)} → ${escapeHtml(p.edmcs)}</span>` : `<span class="sub">${escapeHtml(p.drm)}</span>`;
+      html += `<tr class="${cls}" data-diff="${isDiff ? 1 : 0}" data-text="${escapeAttr((p.drm + ' ' + p.edmcs + ' ' + p.rule).toLowerCase())}">
+        <td class="field-cell">${p.drm === p.edmcs ? escapeHtml(p.drm) : escapeHtml(p.edmcs)}${mapSub}${ruleSub}</td>
+        <td class="val-cell">${dDisplay}</td>
+        <td class="val-cell">${eDisplay}</td>
+      </tr>`;
+    }
+
+    html += '</tbody></table>';
+    $('#drilldownContent').innerHTML = html;
+
+    const diffCount = rows.filter((r) => r.isDiff).length;
+    $('#drilldownMeta').innerHTML += ` · <strong>${diffCount}</strong> field(s) differ`;
+
+    const ddSearch = $('#ddSearch');
+    const ddDiffOnly = $('#ddDiffOnly');
+    const applyFilter = () => {
+      const q = ddSearch.value.trim().toLowerCase();
+      const diffOnly = ddDiffOnly.checked;
+      $$('#ddTable tbody tr').forEach((tr) => {
+        const matchesSearch = !q || tr.dataset.text.includes(q);
+        const matchesDiff = !diffOnly || tr.dataset.diff === '1';
+        tr.style.display = (matchesSearch && matchesDiff) ? '' : 'none';
+      });
+    };
+    ddSearch.addEventListener('input', applyFilter);
+    ddDiffOnly.addEventListener('change', applyFilter);
+
+  } catch (err) {
+    $('#drilldownMeta').textContent = `Error: ${err.message}`;
+  }
+}
+
+$('#drilldownClose').addEventListener('click', () => { $('#drilldownModal').hidden = true; });
+$('#drilldownModal').addEventListener('click', (e) => { if (e.target.id === 'drilldownModal') $('#drilldownModal').hidden = true; });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    $('#drilldownModal').hidden = true;
+    $('#previewModal').hidden = true;
+  }
 });
 
 // ============================================================
@@ -477,8 +717,8 @@ async function openPreview(target) {
   $('#previewTable').innerHTML = '';
   $('#previewModal').hidden = false;
   try {
-    const { headers, rows, total } = await api.previewFile(state.files[target].id, 200);
-    $('#previewMeta').textContent = `Showing first ${rows.length} of ${total.toLocaleString()} rows · ${headers.length} columns`;
+    const { headers, rows, total } = await api.previewFile(state.files[target].id, 200, effectiveDelim(target));
+    $('#previewMeta').textContent = `Showing first ${rows.length} of ${total.toLocaleString()} rows · ${headers.length} columns · delim=${delimLabel(effectiveDelim(target) || ',')}`;
     new DataTable($('#previewTable'), { columns: headers, rows, pageSize: 25 });
   } catch (err) {
     $('#previewMeta').textContent = `Error: ${err.message}`;
@@ -486,58 +726,6 @@ async function openPreview(target) {
 }
 $('#previewClose').addEventListener('click', () => { $('#previewModal').hidden = true; });
 $('#previewModal').addEventListener('click', (e) => { if (e.target.id === 'previewModal') $('#previewModal').hidden = true; });
-
-// ============================================================
-// Profiles
-// ============================================================
-function renderProfileList() {
-  const list = $('#profileList');
-  const profiles = loadProfiles();
-  list.innerHTML = profiles.length
-    ? profiles.map((p, i) => `
-      <li>
-        <div>
-          <div class="pname">${escapeHtml(p.name)}</div>
-          <div class="pmeta">${new Date(p.savedAt).toLocaleString()} · ${p.keys.length} key(s) · ${p.pairs.length} field(s)</div>
-        </div>
-        <div style="display:flex;gap:6px;">
-          <button class="btn-ghost" data-load="${i}">Load</button>
-          <button class="btn-ghost danger" data-del="${i}">Delete</button>
-        </div>
-      </li>
-    `).join('')
-    : '<li class="muted">No saved profiles yet.</li>';
-
-  list.querySelectorAll('[data-load]').forEach((b) => b.addEventListener('click', async () => {
-    const p = loadProfiles()[Number(b.dataset.load)];
-    applyProfile(p);
-    $('#viewpointName').value = state.viewpointName;
-    $$('input[name="mapping_mode"]').forEach((r) => (r.checked = r.value === state.mappingMode));
-    renderKeys();
-    await refreshFieldsFromMappingOrDirect();
-    $('#profileModal').hidden = true;
-    toast(`Loaded profile "${p.name}"`, 'success');
-  }));
-  list.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
-    const arr = loadProfiles();
-    arr.splice(Number(b.dataset.del), 1);
-    saveProfiles(arr);
-    renderProfileList();
-  }));
-}
-$('#profileBtn').addEventListener('click', () => { renderProfileList(); $('#profileModal').hidden = false; });
-$('#profileClose').addEventListener('click', () => { $('#profileModal').hidden = true; });
-$('#profileModal').addEventListener('click', (e) => { if (e.target.id === 'profileModal') $('#profileModal').hidden = true; });
-$('#profileSave').addEventListener('click', () => {
-  const name = $('#profileName').value.trim();
-  if (!name) return toast('Enter a profile name', 'error');
-  const arr = loadProfiles();
-  arr.push(snapshotProfile(name));
-  saveProfiles(arr);
-  $('#profileName').value = '';
-  renderProfileList();
-  toast(`Saved "${name}"`, 'success');
-});
 
 // ============================================================
 // Helpers
@@ -548,6 +736,31 @@ function escapeHtml(s) {
   }[c]));
 }
 function escapeAttr(s) { return escapeHtml(s); }
+
+function normalizeJs(val, rule) {
+  let res = val == null ? '' : String(val);
+  if (!rule) return res;
+  const tokens = String(rule).replace(/[+;|]/g, ',').split(',').map((t) => t.trim().toUpperCase()).filter(Boolean);
+  for (const t of tokens) {
+    if (t === 'TRIM') res = res.trim();
+    else if (t === 'UPPER') res = res.toUpperCase();
+    else if (t === 'LOWER') res = res.toLowerCase();
+    else if (t === 'TRIM_UPPER') res = res.trim().toUpperCase();
+    else if (t === 'TRIM_LOWER') res = res.trim().toLowerCase();
+    else if (t === 'BOOLEAN_UPPER' || t === 'BOOLEAN_STANDARD') {
+      const l = res.trim().toLowerCase();
+      if (['true', 'yes', 'y', '1'].includes(l)) res = 'TRUE';
+      else if (['false', 'no', 'n', '0'].includes(l)) res = 'FALSE';
+    } else if (t === 'NULL_EQ_EMPTY') {
+      const l = res.trim().toLowerCase();
+      if (['', 'null', 'n/a'].includes(l)) res = '';
+    } else if (t === 'NUMBER') {
+      const cand = res.trim().replace(/,/g, '');
+      if (cand !== '' && !Number.isNaN(Number(cand))) res = String(Number(cand));
+    }
+  }
+  return res;
+}
 
 // ============================================================
 // Init

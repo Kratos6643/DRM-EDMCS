@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { runComparison } from '../engine/compare.js';
+import { runComparison, checkDuplicates, drilldownRecord, readHeaders } from '../engine/compare.js';
 import { getMappingPairs } from '../engine/mapping.js';
 import { writeActionScript, writeCsv } from '../engine/excel.js';
 import { createJob, getJob, appendLog, finishJob, failJob } from '../jobStore.js';
@@ -18,16 +18,49 @@ function resolveUploadId(id) {
 
 router.post('/mapping-pairs', async (req, res) => {
   try {
-    const { mapping_id, drm_id, edmcs_id } = req.body;
+    const { mapping_id, drm_id, edmcs_id, drm_delim, edmcs_delim } = req.body;
     const mp = resolveUploadId(mapping_id);
     const dp = resolveUploadId(drm_id);
     const ep = resolveUploadId(edmcs_id);
     if (!mp || !dp || !ep) return res.status(400).json({ error: 'Missing file ids' });
 
-    const { readHeaders } = await import('../engine/compare.js');
-    const [drmHeaders, edmcsHeaders] = await Promise.all([readHeaders(dp), readHeaders(ep)]);
+    const [drmHeaders, edmcsHeaders] = await Promise.all([
+      readHeaders(dp, drm_delim),
+      readHeaders(ep, edmcs_delim),
+    ]);
     const pairs = await getMappingPairs(mp, drmHeaders, edmcsHeaders);
     res.json({ pairs, drmHeaders, edmcsHeaders });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+router.post('/validate', async (req, res) => {
+  try {
+    const body = req.body;
+    const drmFile = resolveUploadId(body.drm_id);
+    const edmcsFile = resolveUploadId(body.edmcs_id);
+    if (!drmFile || !edmcsFile) return res.status(400).json({ error: 'DRM and EDMCS files are required' });
+    if (!Array.isArray(body.drm_keys) || !Array.isArray(body.edmcs_keys)) {
+      return res.status(400).json({ error: 'Key columns missing' });
+    }
+    if (body.drm_keys.length !== body.edmcs_keys.length) {
+      return res.status(400).json({ error: 'DRM and EDMCS must have the same number of key columns' });
+    }
+    if (body.drm_keys.some((k) => !k) || body.edmcs_keys.some((k) => !k)) {
+      return res.status(400).json({ error: 'All key column slots must be filled' });
+    }
+
+    const [dDups, eDups] = await Promise.all([
+      checkDuplicates(drmFile, body.drm_keys, body.drm_delim),
+      checkDuplicates(edmcsFile, body.edmcs_keys, body.edmcs_delim),
+    ]);
+
+    res.json({
+      ok: dDups.count === 0 && eDups.count === 0,
+      drm: dDups,
+      edmcs: eDups,
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -46,12 +79,15 @@ router.post('/run', async (req, res) => {
       mapping_mode: body.mapping_mode || 'no',
       viewpoint_name: body.viewpoint_name || 'Viewpoint',
       selected_fields: body.selected_fields || [],
+      drm_delim: body.drm_delim || null,
+      edmcs_delim: body.edmcs_delim || null,
     };
     if (!config.drm_file || !config.edmcs_file) {
       return res.status(400).json({ error: 'DRM and EDMCS files are required' });
     }
 
     const job = createJob();
+    job.config = config;
     res.json({ jobId: job.id });
 
     runJob(job, config).catch((err) => failJob(job, err));
@@ -67,13 +103,7 @@ async function runJob(job, config) {
     const result = await runComparison(config, log);
 
     log('Writing output files...');
-    const keyHeaders = result.pairs.length
-      ? Array.from({ length: result.keyCount }, (_, i) => `Key_${i + 1}`)
-      : [];
-
-    const missingHeaders = [...keyHeaders];
-    const extraHeaders = [...keyHeaders];
-    const detailHeaders = [...keyHeaders, 'Field', 'DRM_Val', 'EDMCS_Val', 'Rule'];
+    const keyHeaders = Array.from({ length: result.keyCount }, (_, i) => `Key_${i + 1}`);
 
     const missingExtraRows = [
       ...result.missing.map((r) => ({ ...r, Source: 'DRM', Status: 'MISSING_IN_EDMCS' })),
@@ -86,7 +116,18 @@ async function runJob(job, config) {
       [...keyHeaders, 'Source', 'Status'],
       missingExtraRows
     );
-    const detailFile = await writeCsv(OUTPUT_DIR, 'Detailed_Diffs', detailHeaders, result.detail);
+    const detailFile = await writeCsv(
+      OUTPUT_DIR,
+      'Detailed_Diffs',
+      [...keyHeaders, 'Field', 'DRM_Val', 'EDMCS_Val', 'Rule'],
+      result.detail
+    );
+    const mainFile = await writeCsv(
+      OUTPUT_DIR,
+      'Main_Results',
+      [...keyHeaders, 'Status', 'DiffCount', 'Diffs'],
+      result.main
+    );
     const actionFile = await writeActionScript(
       OUTPUT_DIR,
       config.viewpoint_name,
@@ -100,13 +141,17 @@ async function runJob(job, config) {
       stats: result.stats,
       pairs: result.pairs,
       keyCount: result.keyCount,
+      drmKeys: result.drmKeys,
+      edmcsKeys: result.edmcsKeys,
+      main: result.main,
       missing: result.missing,
       extra: result.extra,
       detail: result.detail,
       downloads: {
-        missingExtra: missingExtraFile,
-        detail: detailFile,
         action: actionFile,
+        main: mainFile,
+        detail: detailFile,
+        missingExtra: missingExtraFile,
       },
     });
   } catch (err) {
@@ -151,6 +196,30 @@ router.get('/result/:jobId', (req, res) => {
   if (!job) return res.status(404).json({ error: 'Job not found' });
   if (job.status !== 'done') return res.status(202).json({ status: job.status, error: job.error });
   res.json(job.result);
+});
+
+router.get('/drilldown/:jobId', async (req, res) => {
+  try {
+    const job = getJob(req.params.jobId);
+    if (!job || !job.config) return res.status(404).json({ error: 'Job not found' });
+    const keysParam = req.query.keys;
+    if (!keysParam) return res.status(400).json({ error: 'Missing keys query param' });
+    let keyVals;
+    try { keyVals = JSON.parse(String(keysParam)); }
+    catch { return res.status(400).json({ error: 'keys must be a JSON array' }); }
+    if (!Array.isArray(keyVals)) return res.status(400).json({ error: 'keys must be a JSON array' });
+    const data = await drilldownRecord(
+      job.config.drm_file,
+      job.config.edmcs_file,
+      job.config.drm_keys,
+      job.config.edmcs_keys,
+      keyVals,
+      { drmDelim: job.config.drm_delim, edmcsDelim: job.config.edmcs_delim },
+    );
+    res.json({ ...data, drmKeys: job.config.drm_keys, edmcsKeys: job.config.edmcs_keys });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
 });
 
 router.get('/download/:filename', async (req, res) => {

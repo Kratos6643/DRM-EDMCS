@@ -14,12 +14,15 @@ export async function uploadFile(file) {
   return jsonOrThrow(res);
 }
 
-export async function getHeaders(id) {
-  return jsonOrThrow(await fetch(`/api/files/headers/${id}`));
+export async function getHeaders(id, delim) {
+  const q = delim ? `?delim=${encodeURIComponent(delim)}` : '';
+  return jsonOrThrow(await fetch(`/api/files/headers/${id}${q}`));
 }
 
-export async function previewFile(id, limit = 100) {
-  return jsonOrThrow(await fetch(`/api/files/preview/${id}?limit=${limit}`));
+export async function previewFile(id, limit = 100, delim) {
+  const params = new URLSearchParams({ limit });
+  if (delim) params.set('delim', delim);
+  return jsonOrThrow(await fetch(`/api/files/preview/${id}?${params}`));
 }
 
 export async function clearFile(id) {
@@ -32,6 +35,20 @@ export async function fetchMappingPairs(payload) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+  return jsonOrThrow(res);
+}
+
+export async function validateSetup(payload) {
+  const res = await fetch('/api/compare/validate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return jsonOrThrow(res);
+}
+
+export async function fetchDrilldown(jobId, keys) {
+  const res = await fetch(`/api/compare/drilldown/${jobId}?keys=${encodeURIComponent(JSON.stringify(keys))}`);
   return jsonOrThrow(res);
 }
 

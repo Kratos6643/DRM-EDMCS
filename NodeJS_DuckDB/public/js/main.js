@@ -64,27 +64,60 @@ function refreshDropzone(target) {
     fileInfo.classList.add('has');
     previewBtn.disabled = false;
     clearBtn.disabled = false;
-    if (fileMeta && (target === 'drm' || target === 'edmcs')) {
-      const cur = state.delimOverrides[target] || f.delimiter || ',';
-      fileMeta.innerHTML = `
-        <span class="lbl">Delimiter:</span>
-        <span class="badge">detected: ${delimLabel(f.delimiter || ',')}</span>
-        <select data-delim-override="${target}">
-          <option value="">use detected</option>
-          <option value=",">comma ,</option>
-          <option value="\t">tab \\t</option>
-          <option value=";">semicolon ;</option>
-          <option value="|">pipe |</option>
-        </select>
-      `;
-      const sel = fileMeta.querySelector('select');
-      sel.value = state.delimOverrides[target] || '';
-      sel.addEventListener('change', async (e) => {
-        state.delimOverrides[target] = e.target.value || null;
-        await loadHeaders(target);
-        await refreshFieldsFromMappingOrDirect();
-        emit();
-      });
+    if (fileMeta && (target === 'drm' || target === 'edmcs' || target === 'mapping' || target === 'calc')) {
+      let html = '';
+      // Sheet picker for Excel files with multiple sheets
+      if (f.isExcel && Array.isArray(f.sheets) && f.sheets.length > 1) {
+        html += `
+          <span class="lbl">Sheet:</span>
+          <select data-sheet-pick="${target}">
+            ${f.sheets.map((s) => `<option value="${escapeAttr(s.id)}" ${s.id === f.id ? 'selected' : ''}>${escapeHtml(s.name)} (${s.rowCount.toLocaleString()} rows · ${s.colCount} cols)</option>`).join('')}
+          </select>
+        `;
+      } else if (f.isExcel) {
+        html += `<span class="badge">xlsx sheet: ${escapeHtml(f.activeSheet || f.sheets?.[0]?.name || 'Sheet1')}</span>`;
+      }
+      if (target === 'drm' || target === 'edmcs') {
+        html += `
+          <span class="lbl">Delimiter:</span>
+          <span class="badge">detected: ${delimLabel(f.delimiter || ',')}</span>
+          <select data-delim-override="${target}">
+            <option value="">use detected</option>
+            <option value=",">comma ,</option>
+            <option value="\t">tab \\t</option>
+            <option value=";">semicolon ;</option>
+            <option value="|">pipe |</option>
+          </select>
+        `;
+      }
+      fileMeta.innerHTML = html;
+
+      const dsel = fileMeta.querySelector('[data-delim-override]');
+      if (dsel) {
+        dsel.value = state.delimOverrides[target] || '';
+        dsel.addEventListener('change', async (e) => {
+          state.delimOverrides[target] = e.target.value || null;
+          await loadHeaders(target);
+          await refreshFieldsFromMappingOrDirect();
+          emit();
+        });
+      }
+      const ssel = fileMeta.querySelector('[data-sheet-pick]');
+      if (ssel) {
+        ssel.addEventListener('change', async (e) => {
+          const newSheetId = e.target.value;
+          const sheet = f.sheets.find((s) => s.id === newSheetId);
+          if (!sheet) return;
+          f.id = newSheetId;
+          f.activeSheet = sheet.name;
+          state.delimOverrides[target] = null;
+          await loadHeaders(target);
+          await refreshFieldsFromMappingOrDirect();
+          refreshDropzone(target);
+          emit();
+          toast(`Switched to sheet "${sheet.name}"`, 'success');
+        });
+      }
     } else if (fileMeta) {
       fileMeta.innerHTML = '';
     }

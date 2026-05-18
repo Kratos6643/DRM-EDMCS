@@ -61,8 +61,8 @@
       <div class="grid-2">
         <div class="dropzone" data-target="drm">
           <div class="dz-title">DRM Export <span class="req">*</span></div>
-          <div class="dz-hint">Drop a CSV/TXT here or click to browse</div>
-          <input type="file" accept=".csv,.txt,.tsv" hidden>
+          <div class="dz-hint">Drop a CSV / TXT / XLSX here or click to browse</div>
+          <input type="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm" hidden>
           <div class="dz-file" data-file-info="drm"></div>
           <div class="dz-meta" data-file-meta="drm"></div>
           <div class="dz-actions">
@@ -72,8 +72,8 @@
         </div>
         <div class="dropzone" data-target="edmcs">
           <div class="dz-title">EDMCS Export <span class="req">*</span></div>
-          <div class="dz-hint">Drop a CSV/TXT here or click to browse</div>
-          <input type="file" accept=".csv,.txt,.tsv" hidden>
+          <div class="dz-hint">Drop a CSV / TXT / XLSX here or click to browse</div>
+          <input type="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm" hidden>
           <div class="dz-file" data-file-info="edmcs"></div>
           <div class="dz-meta" data-file-meta="edmcs"></div>
           <div class="dz-actions">
@@ -95,8 +95,9 @@
         <div class="dropzone compact" data-target="mapping">
           <div class="dz-title">Mapping File</div>
           <div class="dz-hint">DRM Properties, EDMCS Properties, Rule</div>
-          <input type="file" accept=".csv,.txt" hidden>
+          <input type="file" accept=".csv,.txt,.xlsx,.xlsm" hidden>
           <div class="dz-file" data-file-info="mapping"></div>
+          <div class="dz-meta" data-file-meta="mapping"></div>
           <div class="dz-actions">
             <button class="btn-ghost" data-preview="mapping" disabled>Preview</button>
             <button class="btn-ghost danger" data-clear="mapping" disabled>Clear</button>
@@ -105,8 +106,9 @@
         <div class="dropzone compact" data-target="calc">
           <div class="dz-title">Calculated Properties (optional)</div>
           <div class="dz-hint">Property, IsCalculated</div>
-          <input type="file" accept=".csv,.txt" hidden>
+          <input type="file" accept=".csv,.txt,.xlsx,.xlsm" hidden>
           <div class="dz-file" data-file-info="calc"></div>
+          <div class="dz-meta" data-file-meta="calc"></div>
           <div class="dz-actions">
             <button class="btn-ghost" data-preview="calc" disabled>Preview</button>
             <button class="btn-ghost danger" data-clear="calc" disabled>Clear</button>

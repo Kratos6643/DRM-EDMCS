@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import { v4 as uuid } from 'uuid';
 import { readHeaders, previewCsv } from '../engine/compare.js';
 import { detectCsvFormat, delimLabel } from '../engine/csvFormat.js';
+import { isExcelFilename, convertExcelToCsvs } from '../engine/excelImport.js';
 
 const router = Router();
 
@@ -26,6 +27,34 @@ const upload = multer({
 
 router.post('/upload', upload.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+
+  // Excel: convert each visible sheet to a CSV in uploads/ and return them.
+  if (isExcelFilename(req.file.originalname)) {
+    try {
+      const sheets = await convertExcelToCsvs(req.file.path, UPLOAD_DIR);
+      // The original .xlsx is no longer needed once we have the CSVs.
+      try { await fs.unlink(req.file.path); } catch {}
+      if (sheets.length === 0) {
+        return res.status(400).json({ error: 'No data found in any visible sheet.' });
+      }
+      const active = sheets[0];
+      const fmt = await detectCsvFormat(path.join(UPLOAD_DIR, active.id));
+      return res.json({
+        id: active.id,
+        originalName: req.file.originalname,
+        size: req.file.size,
+        delimiter: fmt.delimiter,
+        delimiterLabel: delimLabel(fmt.delimiter),
+        isExcel: true,
+        sheets,
+        activeSheet: active.name,
+      });
+    } catch (err) {
+      try { await fs.unlink(req.file.path); } catch {}
+      return res.status(400).json({ error: `Excel parse error: ${err.message}` });
+    }
+  }
+
   let fmt = { delimiter: ',', quote: '"' };
   try { fmt = await detectCsvFormat(req.file.path); } catch {}
   res.json({
